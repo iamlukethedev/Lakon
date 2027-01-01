@@ -1,0 +1,75 @@
+type Certificate
+  id: Id
+  personName: Text
+  email: Email
+  course: Text
+  passedOn: Date
+  expires: Date
+  warned: Bool
+
+type CertificateView
+  id: Id
+  personName: Text
+  email: Email
+  course: Text
+  passedOn: Date
+  expires: Date
+  warned: Bool
+  state: expired | expiring | valid
+
+table certificates: Certificate
+
+api GET /certificates
+  allow admin, manager
+  input state: expired | expiring | valid?
+  return (c in certificates where state == none or (state == expired and c.expires < today) or (state == expiring and c.expires >= today and c.expires <= today + 30d) or (state == valid and c.expires > today + 30d) sort c.expires, c.personName, c.course: {id: c.id, personName: c.personName, email: c.email, course: c.course, passedOn: c.passedOn, expires: c.expires, warned: c.warned, state: expired if c.expires < today else expiring if c.expires <= today + 30d else valid}) as CertificateView
+
+api POST /certificates
+  allow admin
+  input personName: Text max 80
+  input email: Email
+  input course: Text max 80
+  input passedOn: Date
+  input months: Number whole min 1 max 60
+  require passedOn <= today else "Date is in the future"
+  let expires = passedOn + (months * 1mo)
+  require not any(c in certificates where c.email == email and lower(c.course) == lower(course) and c.expires >= expires) else "A later certificate exists"
+  remove c in certificates where c.email == email and lower(c.course) == lower(course)
+  add certificate: Certificate = {personName: personName, email: email, course: course, passedOn: passedOn, expires: expires, warned: false}
+  return certificate
+
+api DELETE /certificates/{id}
+  allow admin
+  load certificate: Certificate = id
+  remove certificate
+
+flow warnExpiring every 1d
+  for c in certificates where c.warned == false and c.expires >= today and c.expires <= today + 30d
+    # The subject needs YYYY-MM-DD: the day of the month is how many days back stay in the same month
+    let day = count(n in range(1, 31) where month(c.expires - ((n - 1) * 1d)) == month(c.expires))
+    let mm = "0{month(c.expires)}" if month(c.expires) < 10 else "{month(c.expires)}"
+    let dd = "0{day}" if day < 10 else "{day}"
+    send email to c.email "Your {c.course} certificate expires on {year(c.expires)}-{mm}-{dd}" "Your {c.course} certificate expires on {year(c.expires)}-{mm}-{dd}"
+    set c.warned = true
+
+screen Certificates
+  title "Certificates"
+  state filter: expired | expiring | valid? = none
+  data certificates: [CertificateView] = GET /certificates?state={filter}
+  select filter "State"
+  list c in certificates
+    card
+      row spread
+        text c.personName bold
+        badge c.state danger if c.state == expired else warning if c.state == expiring else success
+      text c.course
+      text c.expires as date muted
+      button "Delete" danger when user.role == admin -> confirm "Delete this certificate?" then DELETE /certificates/{c.id}
+    empty "No certificates"
+  section "Add certificate" when user.role == admin
+    form "Add" -> POST /certificates
+      field personName: Text "Name" required max 80
+      field email: Email "Email" required
+      field course: Text "Course" required max 80
+      field passedOn: Date "Passed on" required
+      field months: Number "Months" required min 1 max 60 whole

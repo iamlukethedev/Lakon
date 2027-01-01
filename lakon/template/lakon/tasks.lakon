@@ -1,0 +1,46 @@
+type Task
+  id: Id
+  title: Text max 80
+  due: Date?
+  done: Bool
+  createdAt: DateTime
+
+table tasks: Task
+
+api GET /tasks
+  allow signedIn
+  return t in tasks sort t.done, t.createdAt desc
+
+api POST /tasks
+  allow signedIn
+  input title: Text
+  input due: Date?
+  add task: Task = {title: title, due: due, done: false, createdAt: now}
+  return task
+
+api POST /tasks/{id}/done
+  allow signedIn
+  load task: Task = id
+  require not task.done else "This task is already done"
+  set task.done = true
+  return task
+
+screen Tasks
+  title "Tasks"
+  data tasks: [Task] = GET /tasks
+  state query: Text = ""
+  search query "Search tasks"
+  list t in tasks where t.title contains query
+    row spread
+      text t.title bold
+      badge "Done" success when t.done
+    text "Due {t.due as date}" small muted when t.due != none
+    button "Finish" when not t.done -> POST /tasks/{t.id}/done
+    empty "Nothing to do"
+  button "Sign out" -> signOut
+
+screen NewTask
+  title "New task"
+  form "Add task" -> POST /tasks then toast "Added" then go Tasks
+    field title: Text "What needs doing?"
+    field due: Date? "Due" min today

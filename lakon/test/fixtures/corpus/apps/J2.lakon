@@ -1,0 +1,15 @@
+app "Workplace"
+  tabs Home, Kit, Loans
+  users people: Person
+
+type Person
+  id: Id
+  name: Text
+  email: Email
+  role: employee | approver | member | keeper | resident | contractor | manager | organiser | treasurer | staff
+
+table people: Person
+
+screen Home
+  title "Home"
+  text "Home"

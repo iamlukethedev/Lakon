@@ -1,0 +1,11 @@
+app "Practice"
+  home Noticeboard
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: manager | staff
+
+table people: Person

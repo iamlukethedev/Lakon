@@ -1,0 +1,63 @@
+type Event
+  id: Id
+  title: Text
+  startsAt: DateTime
+  capacity: Number
+  going: Number
+
+type Signup
+  id: Id
+  event: Id
+  person: Id
+
+table events: Event
+table signups: Signup
+
+api GET /events
+  allow anyone
+  return e in events where e.startsAt > now sort e.startsAt
+
+api GET /signups/mine
+  allow signedIn
+  return s in signups where s.person == user.id
+
+api POST /events
+  allow admin
+  input title: Text min 1
+  input startsAt: DateTime
+  input capacity: Number min 1 max 500
+  add created: Event = {title: title, startsAt: startsAt, capacity: capacity, going: 0}
+  return created
+
+api POST /events/{id}/join
+  allow signedIn
+  load found: Event = id
+  require found.startsAt > now else "Event has started"
+  require count(s in signups where s.event == found.id and s.person == user.id) == 0 else "Already joined"
+  require found.going < found.capacity else "Event is full"
+  add signup: Signup = {event: found.id, person: user.id}
+  set found.going = found.going + 1
+  return found
+
+api POST /events/{id}/leave
+  allow signedIn
+  load found: Event = id
+  let signup = first(s in signups where s.event == found.id and s.person == user.id)
+  require signup != none else "Not joined"
+  remove signup
+  set found.going = found.going - 1
+  return found
+
+screen Events
+  title "Events"
+  data upcoming: [Event] = GET /events
+  data mine: [Signup] = GET /signups/mine
+  list e in upcoming
+    card
+      text e.title bold
+      text e.startsAt as datetime muted
+      text "{e.going} of {e.capacity} places taken"
+      text "Full" danger when e.going >= e.capacity
+      text "You're in" success when count(s in mine where s.event == e.id) > 0
+      button "Join" -> POST /events/{e.id}/join then refresh when e.going < e.capacity and count(s in mine where s.event == e.id) == 0
+    empty "No upcoming events"

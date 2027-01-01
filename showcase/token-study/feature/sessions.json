@@ -1,0 +1,116 @@
+{ "generated": "extract.mjs",
+  "results": [
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "32761c59e5ad47e8341134202becb40cde6ae46734e30f0db2e003054059e591",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 161
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "f779201e249303f199bcd6a0c19764b8103a4a596513134afdcfccf5226dc841",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 179
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "32761c59e5ad47e8341134202becb40cde6ae46734e30f0db2e003054059e591",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 161
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "2d3657f3cd2a86b67bea5353de6a818c6faeffb625a09b57e7dd4adc3c9f402a",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 178
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "a00580b78c732083c2ede21ce24bd36359e326e16e7e8c3cd01d1742961d341f",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 153
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "cb980bd7b814903b975ca778f6b09581582631a37806d2289a21e0837a82949b",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 176
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "4be40132fa200ab0e8db70f62f56afaf46a1e9d01865814316da46db67954d9e",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 160
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "4761db7c46d09ed2a402ebda0ec23061fc2eb4c81a589973e804ef9591dfe293",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 186
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "fde503f6fe317663fec2f7ed5d1b0c817dcb2aa4d91f8c24e7790582a85a6e6a",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 152
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "fee0efd830b48e7599d3bfe569856fe7d26ac7dca738671358fbffb266819382",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 186
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "8a7bb76db037521eb72f239afc7df315662e56182da07f66824ea5570ea04661",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 152
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "df11924eced0e4775b88e431999c1b328929072df3d2608de2c15b923ff45c76",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 178
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "a20669aa68bdc9686f5c87a7eff6e24661eb47a732fac626e192b017cfc4e5aa",
+      "promptHash": "331f9e52ba4e2b32896a76ba4d676712cb8cbea86d24e90ca425cc9fe01bf59c",
+      "entireReplyTokens": 152
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "bd7899f3dfe9b25be419de52e24841756bd0bd6059ecaa688a3f5e1d27df1311",
+      "promptHash": "4588be6db220e5cb5a032c51de0fe5f66212f98cebafc8737b76db54b6a981cf",
+      "entireReplyTokens": 178
+    }
+  ]
+}

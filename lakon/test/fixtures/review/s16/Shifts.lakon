@@ -1,0 +1,20 @@
+type Shift
+  id: Id
+  start: DateTime
+  end: DateTime?
+  person: Person
+  breaks: Number
+
+screen Shifts
+  title "Shifts"
+  data shifts: [Shift] = GET /shifts
+  state onlyLive: Bool = true
+  toggle onlyLive "Live only"
+  list s in shifts where not onlyLive or s.end == none sort s.start desc
+    card
+      row spread
+        text s.person.name bold
+        badge "Live" success when s.end == none
+      text "{s.start as time} to {s.end as time if s.end != none else "now"}" muted
+      text "Manager: {s.person.manager if s.person.manager != none else "nobody"}" small
+      button "End shift" when s.end == none -> PATCH /shifts/{s.id} {end: now} then refresh

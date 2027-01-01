@@ -1,0 +1,20 @@
+api GET /drivers
+  allow anyone
+  return drivers
+
+api GET /drivers/{id}
+  allow anyone
+  load driver: Driver = id
+  return driver
+
+api PATCH /drivers/{id}
+  allow anyone
+  input available: Bool
+  load driver: Driver = id
+  set driver.available = available
+  return driver
+
+api GET /drivers/{id}/deliveries
+  allow anyone
+  load driver: Driver = id
+  return d in deliveries where d.driver == driver.name

@@ -1,0 +1,18 @@
+screen Login
+  title "Sign in"
+  text "Welcome" title
+  text "Enter your email and we will send a code" muted
+  form "Send code" -> POST /login then go Code
+    field email: Email "Email" required
+    field remember: Bool "Remember me" = true
+
+screen Code
+  title "Enter code"
+  form "Verify" -> POST /login/verify then toast "Welcome back" then go Home
+    field code: Text "Code" required min 6 max 6
+  button "Resend" -> POST /login/resend then toast "Sent"
+
+screen Home
+  title "Home"
+  text "Now: {now as datetime}"
+  text "Today is {today as date}"

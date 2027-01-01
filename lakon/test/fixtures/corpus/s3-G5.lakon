@@ -1,0 +1,114 @@
+type Incident
+  id: Id
+  ref: Text
+  number: Number
+  reporter: Id
+  createdAt: DateTime
+  what: Text
+  where: Text
+  happenedAt: DateTime
+  injury: Bool
+  injured: Text?
+  treatment: noTreatment | firstAid | hospital?
+  severity: high | medium | low
+  status: new | investigating | resolved
+  outcome: Text?
+
+type MonthCount
+  month: Text
+  total: Number
+  withInjury: Number
+
+type LastReport
+  ref: Text?
+
+table incidents: Incident
+
+api POST /incidents
+  allow signedIn
+  input what: Text max 1000
+  input where: Text max 100
+  input happenedAt: DateTime
+  input injury: Bool
+  input injured: Text? max 80
+  input treatment: noTreatment | firstAid | hospital?
+  require what != "" else 400 "What is required"
+  require where != "" else 400 "Where is required"
+  require happenedAt <= now else "Time is in the future"
+  require not injury or (injured != none and injured != "") else 400 "Injured is required"
+  require not injury or treatment != none else 400 "Treatment is required"
+  let number = (max(i in incidents where year(i.createdAt) == year(now): i.number) ?? 0) + 1
+  add incident: Incident = {ref: "INC-{year(now)}-{number}", number: number, reporter: user.id, createdAt: now, what: what, where: where, happenedAt: happenedAt, injury: injury, injured: injured if injury else none, treatment: treatment if injury else none, severity: high if injury and treatment == hospital else medium if injury and treatment == firstAid else low, status: new}
+  return incident
+
+api GET /incidents/last
+  allow signedIn
+  let latest = first(i in incidents where i.reporter == user.id sort i.createdAt desc)
+  return {ref: latest.ref}
+
+api GET /incidents
+  allow manager
+  input status: new | investigating | resolved?
+  return i in incidents where status == none or i.status == status sort i.severity, i.happenedAt desc
+
+api POST /incidents/{id}/investigate
+  allow manager
+  load incident: Incident = id
+  require incident.status == new else "Already started"
+  set incident.status = investigating
+  return incident
+
+api POST /incidents/{id}/resolve
+  allow manager
+  input outcome: Text max 500
+  require outcome != "" else 400 "Outcome is required"
+  load incident: Incident = id
+  require incident.status != new else "Investigate it first"
+  require incident.status != resolved else "Already resolved"
+  set incident.status = resolved
+  set incident.outcome = outcome
+  return incident
+
+api GET /incidents/monthly
+  allow manager
+  let days = n in range(0, 11): today - ((11 - n) * 1mo)
+  return d in days: {month: "{year(d)}-0{month(d)}" if month(d) < 10 else "{year(d)}-{month(d)}", total: count(i in incidents where year(i.happenedAt) == year(d) and month(i.happenedAt) == month(d)), withInjury: count(i in incidents where i.injury and year(i.happenedAt) == year(d) and month(i.happenedAt) == month(d))}
+
+screen Report
+  title "Report"
+  state submitted: Bool = false
+  data last: LastReport = GET /incidents/last when submitted
+  text "Recorded as {last.ref}" success when submitted and last.ref != none
+  form "Report" -> POST /incidents then set submitted = true then refresh
+    field what: Text "What happened" required lines 4 max 1000
+    field where: Text "Where" required max 100
+    field happenedAt: DateTime "When" = now required
+    field injury: Bool "Injury"
+    field injured: Text "Injured person" required max 80 when injury
+    field treatment: noTreatment | firstAid | hospital "Treatment" required when injury
+
+screen Incidents
+  title "Incidents"
+  state status: new | investigating | resolved? = none
+  data months: [MonthCount] = GET /incidents/monthly
+  data incidents: [Incident] = GET /incidents?status={status}
+  let quiet = not any(m in months where m.total > 0)
+  text "Nothing in the last 12 months" muted when quiet
+  section "Total by month" when not quiet
+    bars m in months: m.month, m.total
+  section "With injury by month" when not quiet
+    bars m in months: m.month, m.withInjury
+  select status "Status"
+  list i in incidents
+    card
+      row spread
+        text i.ref bold
+        badge i.severity danger if i.severity == high else warning if i.severity == medium else muted
+      row spread
+        text i.where
+        badge i.status
+      button "Investigate" -> POST /incidents/{i.id}/investigate then refresh when i.status == new
+      column when i.status == investigating
+        form "Resolve" -> POST /incidents/{i.id}/resolve then refresh
+          field outcome: Text "Outcome" required lines 3 max 500
+    empty "No incidents"

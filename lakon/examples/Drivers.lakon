@@ -1,0 +1,11 @@
+screen Drivers
+  title "Drivers"
+  data drivers: [Driver] = GET /drivers
+  state availableOnly: Bool = false
+  toggle availableOnly "Available only"
+  list d in drivers where not availableOnly or d.available sort d.name -> go DriverProfile(d.id)
+    row spread
+      text d.name bold
+      text d.vehicle muted
+      text "Rating {d.rating}" muted when d.rating != none
+    empty "No drivers"

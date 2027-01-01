@@ -1,0 +1,111 @@
+type LeaveRequest
+  id: Id
+  personId: Id
+  name: Text max 80
+  email: Email
+  from: Date
+  to: Date
+  status: pending | approved | refused
+  createdAt: DateTime
+
+type LeaveView
+  id: Id
+  personId: Id
+  name: Text
+  email: Email
+  from: Date
+  to: Date
+  status: pending | approved | refused
+  days: Number
+
+type Balance
+  left: Number
+
+type Holiday
+  id: Id
+  day: Date
+  name: Text max 60
+
+table leave: LeaveRequest
+table holidays: Holiday
+
+flow emailApproved(req: LeaveRequest)
+  send email to req.email "Leave from {req.from}: approved" "Your leave from {req.from} to {req.to} is approved."
+
+flow emailRefused(req: LeaveRequest)
+  send email to req.email "Leave from {req.from}: refused" "Your leave from {req.from} to {req.to} is refused."
+
+api GET /leave
+  allow staff, manager
+  return r in leave where user.role == manager or r.personId == user.id sort r.from, r.name, r.createdAt: {id: r.id, personId: r.personId, name: r.name, email: r.email, from: r.from, to: r.to, status: r.status, days: count(x in range(0, days(r.from, r.to)) where weekday(r.from + (x * 1d)) <= 5 and count(h in holidays where h.day == r.from + (x * 1d)) == 0)} as LeaveView
+
+api GET /leave/balance
+  allow staff
+  return {left: 25 - sum(r in leave where r.personId == user.id and r.status != refused and year(r.from) == year(today): count(x in range(0, days(r.from, r.to)) where weekday(r.from + (x * 1d)) <= 5 and count(h in holidays where h.day == r.from + (x * 1d)) == 0))} as Balance
+
+api POST /leave
+  allow staff
+  input name: Text max 80
+  input email: Email
+  input from: Date
+  input to: Date
+  require to >= from else 400 "To is before from"
+  require from >= today else "Date has passed"
+  require year(from) == year(to) else "Split at the year end"
+  let dates = d in range(0, days(from, to)): from + (d * 1d)
+  let working = x in dates where weekday(x) <= 5 and count(h in holidays where h.day == x) == 0
+  require count(working) > 0 else "No working days"
+  require count(r in leave where r.personId == user.id and r.status != refused and r.from <= to and r.to >= from) == 0 else "Overlaps your leave"
+  let used = sum(r in leave where r.personId == user.id and r.status != refused and year(r.from) == year(from): count(x in range(0, days(r.from, r.to)) where weekday(r.from + (x * 1d)) <= 5 and count(h in holidays where h.day == r.from + (x * 1d)) == 0))
+  require count(working) <= 25 - used else "Not enough days left"
+  add req: LeaveRequest = {personId: user.id, name: name, email: email, from: from, to: to, status: pending, createdAt: now}
+  return req
+
+api POST /leave/{id}/decide
+  allow manager
+  load req: LeaveRequest = id
+  input approve: Bool
+  require req.status == pending else "Not pending"
+  let dates = d in range(0, days(req.from, req.to)): req.from + (d * 1d)
+  let working = x in dates where weekday(x) <= 5 and count(h in holidays where h.day == x) == 0
+  let full = first(x in working where count(r in leave where r.status == approved and r.personId != req.personId and r.from <= x and r.to >= x) >= 2)
+  require full == none else "Team is full on {full}" when approve
+  set req.status = approved when approve
+  set req.status = refused when not approve
+  run emailApproved(req) when approve
+  run emailRefused(req) when not approve
+  return req
+
+api POST /holidays
+  allow manager
+  input day: Date
+  input name: Text max 60
+  require count(h in holidays where h.day == day) == 0 else "Already a holiday"
+  add h: Holiday = {day: day, name: name}
+  return h
+
+screen Leave
+  title "Leave"
+  data leaves: [LeaveView] = GET /leave
+  data balance: Balance = GET /leave/balance when user.role == staff
+  text "Days left: {balance.left}" when user.role == staff
+  section "Request leave" when user.role == staff
+    form "Request leave" -> POST /leave then toast "Leave requested"
+      field name: Text "Name" required
+      field email: Email "Email" required
+      field from: Date "From" required
+      field to: Date "To" required
+  section "Add holiday" when user.role == manager
+    form "Add holiday" -> POST /holidays then toast "Holiday added"
+      field day: Date "Day" required
+      field name: Text "Name" required max 60
+  list r in leaves
+    row spread
+      text "{r.from} to {r.to}" bold
+      badge r.status
+    text "Days: {r.days}"
+    text r.name when user.role == manager
+    row when user.role == manager and r.status == pending
+      button "Approve" -> POST /leave/{r.id}/decide {approve: true}
+      button "Refuse" -> POST /leave/{r.id}/decide {approve: false}
+    empty "No leave"

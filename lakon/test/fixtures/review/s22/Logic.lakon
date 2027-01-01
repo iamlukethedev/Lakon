@@ -1,0 +1,12 @@
+screen Logic(id: Id)
+  title "Logic"
+  data order: Order = GET /orders/{id}
+  let net = order.total - order.total * order.discount if order.discount != none else order.total
+  let state2 = "late" if order.dueOn != none and order.dueOn < today else "on time"
+  text net as money
+  text "This order is {state2}"
+  text (order.total + 5) * 2 as money
+  text "VIP" success when "vip" in order.tags
+  text "Has fragile" when count(t in order.tags where t contains "fragile") > 0
+  text -1 * 5
+  text "Not open" when not order.status == open

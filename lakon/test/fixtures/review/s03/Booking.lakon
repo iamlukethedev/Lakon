@@ -1,0 +1,11 @@
+screen Booking
+  title "Book a delivery"
+  form "Book" -> POST /bookings then toast "Booked" then back
+    field pickup: Date "Pickup" = today required min today
+    field dropoff: Date "Drop-off" required min pickup
+    field kind: standard | express | sameDay "Service" = standard
+    field weight: Number "Weight (kg)" required min 1 max 1000
+    field value: Money "Declared value" min 0
+    field fragile: Bool "Fragile" = false
+    field handling: Text "Handling instructions" required lines 3 max 200 when fragile
+    field contact: Email? "Contact email"

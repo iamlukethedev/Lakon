@@ -1,0 +1,69 @@
+site "{{name}}"
+  theme "#2f6f5e" soft
+  menu Guides
+  footer "{{name}}, written in Lakon"
+
+type Guide
+  title: Text
+  summary: Text
+  level: easy | medium | hard
+  date: Date
+
+content guides: Guide from "guides/*.md"
+
+type Signup
+  id: Id
+  email: Email
+
+table signups: Signup
+
+api POST /signups
+  allow anyone
+  input email: Email
+  add signup: Signup = {email: email} when count(s in signups where s.email == email) == 0
+
+page Home at "/"
+  title "{{name}}"
+  about "Short guides for people who like to make things well."
+  hero "Make it well" "Short guides for people who like to make things well."
+    button "Read the guides" -> go Guides
+  section "New guides"
+    grid 3
+      list g in guides sort g.date desc limit 3 -> go GuidePage(g.slug)
+        card
+          badge g.level
+          text g.title heading
+          text g.summary muted
+  section "Hear about new guides"
+    form "Keep me posted" -> POST /signups then toast "Thanks, you're on the list"
+      field email: Email "Email" required
+
+page Guides at "/guides"
+  title "Guides"
+  about "Every guide, with search and a filter by level."
+  state q: Text = ""
+  state level: easy | medium | hard? = none
+  let shown = g in guides where g.title contains q and (level == none or g.level == level) sort g.date desc
+  search q "Search the guides"
+  select level "Level"
+  grid 2
+    list g in shown -> go GuidePage(g.slug)
+      card
+        badge g.level
+        text g.title heading
+        text g.summary muted
+        text "{g.date}, {readingTime(g.body)} min read" small muted
+      empty "No guide matches that."
+
+page GuidePage(slug: Text) at "/guides/{slug}"
+  let guide = first(g in guides where g.slug == slug)
+  title guide.title
+  about guide.summary
+  text guide.title title
+  text guide.summary muted
+  row
+    badge guide.level
+    text "{guide.date}, {readingTime(guide.body)} min read" small muted
+  contents guide.body
+  markdown guide.body
+  link "All guides" -> go Guides

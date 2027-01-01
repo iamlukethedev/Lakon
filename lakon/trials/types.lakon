@@ -1,0 +1,46 @@
+type Invoice
+  id: Id
+  client: Text
+  amount: Money
+  dueDate: Date
+  paid: Bool
+
+type Room
+  id: Id
+  name: Text
+  capacity: Number
+  hourlyPrice: Money
+
+type Habit
+  id: Id
+  name: Text
+  streak: Number
+  lastDone: Date?
+
+type Ticket
+  id: Id
+  number: Number
+  subject: Text
+  status: open | waiting | closed
+  priority: low | normal | high | urgent
+  assignee: Text?
+
+type Message
+  id: Id
+  author: Text
+  body: Text
+  sentAt: DateTime
+
+type Product
+  id: Id
+  name: Text
+  sku: Text
+  quantity: Number
+  reorderLevel: Number
+
+type CategoryCount
+  name: Text
+  count: Number
+
+type LeaveBalance
+  daysLeft: Number

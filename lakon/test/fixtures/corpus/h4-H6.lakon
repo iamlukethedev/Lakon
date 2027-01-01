@@ -1,0 +1,116 @@
+# Group order: managers open a round with products, members order until it closes.
+
+type Round
+  id: Id
+  title: Text
+  closesOn: Date
+  status: open | closed
+  createdAt: DateTime
+
+type Product
+  id: Id
+  roundId: Id
+  name: Text
+  price: Money
+  minimum: Number
+
+type Order
+  id: Id
+  product: Id
+  personId: Id
+  email: Email
+  quantity: Number
+
+type NewProduct
+  name: Text
+  price: Money
+  minimum: Number
+
+type ProductView
+  id: Id
+  name: Text
+  price: Money
+  minimum: Number
+  ordered: Number
+  mine: Number
+  confirmed: Bool
+
+type CurrentRound
+  round: Round?
+  products: [ProductView]
+  myTotal: Money
+
+table rounds: Round
+table products: Product
+table orders: Order
+
+# Managers open a new round. Rule checks that answer 400 come first.
+api POST /rounds
+  allow manager
+  input title: Text max 60
+  input closesOn: Date
+  input products: [NewProduct]
+  require count(products) >= 1 and count(products) <= 10 else 400 "Add between 1 and 10 products"
+  require count(p in products where p.name == "" or p.price < 0.10 or p.price > 100 or round(p.price * 100) != p.price * 100 or p.minimum < 1 or p.minimum > 100 or round(p.minimum) != p.minimum) == 0 else 400 "Check each product's name, price and minimum"
+  require closesOn >= today else "Closing date has passed"
+  add newRound: Round = {title: title, closesOn: closesOn, status: open, createdAt: now}
+  for p in products
+    add product: Product = {roundId: newRound.id, name: p.name, price: p.price, minimum: p.minimum}
+  return newRound
+
+# Newest round with its products, the caller's quantities and the caller's total.
+api GET /rounds/current
+  allow member, manager
+  let latest = first(r in rounds sort r.createdAt desc)
+  return {round: none, products: [], myTotal: 0} when latest == none
+  let rows = p in products where p.roundId == latest.id: {id: p.id, name: p.name, price: p.price, minimum: p.minimum, ordered: sum(o in orders where o.product == p.id: o.quantity), mine: sum(o in orders where o.product == p.id and o.personId == user.id: o.quantity), confirmed: sum(o in orders where o.product == p.id: o.quantity) >= p.minimum}
+  let total = sum(v in rows where latest.status == open or v.confirmed: v.price * v.mine)
+  return {round: latest, products: rows, myTotal: total}
+
+# A member sets their quantity for a product, replacing their earlier order.
+api POST /products/{id}/order
+  allow member
+  input quantity: Number whole min 1 max 20
+  load product: Product = id
+  load theRound: Round = product.roundId
+  require theRound.status == open and theRound.closesOn >= today else "Round is closed"
+  remove o in orders where o.product == product.id and o.personId == user.id
+  add order: Order = {product: product.id, personId: user.id, email: user.email, quantity: quantity}
+  return order
+
+# Nightly: close rounds whose date has passed, then email each member what they owe.
+flow closeRounds every 1d
+  for r in rounds where r.status == open and r.closesOn < today
+    set r.status = closed
+    for p in people where p.role == member
+      let owed = sum(pr in products where pr.roundId == r.id and sum(o in orders where o.product == pr.id: o.quantity) >= pr.minimum: pr.price * sum(o in orders where o.product == pr.id and o.personId == p.id: o.quantity))
+      send email to p.email "{r.title}: you owe {owed as money}" "Your confirmed orders for {r.title} total {owed as money}." retry 3 when owed > 0
+
+screen Order
+  title "Order"
+  data current: CurrentRound = GET /rounds/current
+  let isOpen = (current.round.status == open and current.round.closesOn >= today) if current.round != none else false
+  text "No round yet" when current.round == none
+  text current.round.title heading
+  text "Closes {current.round.closesOn as date}" when isOpen
+  text "Closed" danger when current.round != none and not isOpen
+  list p in current.products
+    row spread
+      text p.name bold
+      text p.price as money
+    text "{p.ordered} of {p.minimum}"
+    text "Your quantity: {p.mine}" when isOpen
+    text "Confirmed" success when not isOpen and p.confirmed
+    text "Not reached" danger when not isOpen and not p.confirmed
+  text "Your total: {current.myTotal as money}"
+  section "Your order" when isOpen
+    pick product "Product" from p in current.products: p.name
+    form "Save" -> POST /products/{product}/order then toast "Order saved"
+      field quantity: Number "Quantity" = 1 whole min 1 max 20 required
+  section "New round" when user.role == manager
+    form "Create round" -> POST /rounds then toast "Round created"
+      field title: Text "Title" required max 60
+      field closesOn: Date "Closes on" required min today
+      field name: Text "Product name" required max 60
+      field price: Money "Price" required min 0.10 max 100
+      field minimum: Number "Minimum" = 1 whole required min 1 max 100

@@ -1,0 +1,66 @@
+type Skill
+  id: Id
+  name: Text
+  level: learning | confident | expert
+  person: Id
+  personName: Text
+  email: Email
+
+table skills: Skill
+
+api GET /skills
+  allow signedIn
+  input search: Text?
+  input level: learning | confident | expert?
+  return s in skills where (search == none or s.name contains search) and (level == none or s.level == level) sort s.level desc, s.personName, s.name
+
+api GET /skills/mine
+  allow signedIn
+  return s in skills where s.person == user.id sort s.name
+
+api POST /skills
+  allow signedIn
+  input name: Text max 40
+  input level: learning | confident | expert
+  require not any(s in skills where s.person == user.id and lower(s.name) == lower(name)) else "You already have that skill"
+  require count(s in skills where s.person == user.id) < 8 else "You can list up to 8 skills"
+  add skill: Skill = {name: name, level: level, person: user.id, personName: user.name, email: user.email}
+  return skill
+
+api DELETE /skills/{id}
+  allow signedIn
+  load skill: Skill = id
+  require skill.person == user.id or user.role == admin else "Not your skill"
+  remove skill
+
+screen Directory
+  title "Directory"
+  state query: Text = ""
+  state level: learning | confident | expert? = none
+  data skills: [Skill] = GET /skills?search={query}&level={level}
+  search query "Search skills"
+  select level "Level"
+  list s in skills
+    card
+      row spread
+        text s.name bold
+        badge s.level
+      text s.personName
+      text s.email muted
+    empty "No one found"
+
+screen MySkills
+  title "My skills"
+  data skills: [Skill] = GET /skills/mine
+  text "{count(skills)} of 8 used" muted
+  list s in skills
+    card
+      row spread
+        text s.name bold
+        badge s.level
+      button "Remove" danger -> DELETE /skills/{s.id} then refresh
+    empty "Add your first skill"
+  section "Add a skill"
+    form "Add" -> POST /skills then refresh
+      field name: Text "Name" required max 40
+      field level: learning | confident | expert "Level" = learning

@@ -1,0 +1,58 @@
+type Notice
+  id: Id
+  title: Text
+  body: Text
+  from: Date
+  until: Date?
+  pinned: Bool
+
+table notices: Notice
+
+api GET /notices
+  allow signedIn
+  return n in notices where n.from <= today and (n.until == none or n.until >= today) sort n.pinned desc, n.from desc, n.title
+
+api POST /notices
+  allow manager
+  input title: Text max 100
+  input body: Text max 1000
+  input from: Date
+  input until: Date?
+  require until == none or until >= from else "End date is before start date"
+  add notice: Notice = {title: title, body: body, from: from, until: until, pinned: false}
+  return notice
+
+api POST /notices/{id}/pin
+  allow manager
+  load notice: Notice = id
+  require not notice.pinned else "Already pinned"
+  require notice.until == none or notice.until >= today else "Notice has ended"
+  require count(n in notices where n.pinned and (n.until == none or n.until >= today)) < 3 else "Only 3 notices can be pinned"
+  set notice.pinned = true
+  return notice
+
+api POST /notices/{id}/unpin
+  allow manager
+  load notice: Notice = id
+  require notice.pinned else "Not pinned"
+  set notice.pinned = false
+  return notice
+
+screen Noticeboard
+  title "Noticeboard"
+  data notices: [Notice] = GET /notices
+  list n in notices
+    card
+      badge "Pinned" warning when n.pinned
+      text n.title bold
+      text n.body
+      text "Since {n.from as date}" muted
+      button "Pin" -> POST /notices/{n.id}/pin then refresh when user.role == manager and not n.pinned
+      button "Unpin" -> POST /notices/{n.id}/unpin then refresh when user.role == manager and n.pinned
+    empty "Nothing to report"
+  section "New notice" when user.role == manager
+    form "Add notice" -> POST /notices then refresh
+      field title: Text "Title" required max 100
+      field body: Text "Body" required max 1000 lines 4
+      field from: Date "From" = today required
+      field until: Date? "Until"

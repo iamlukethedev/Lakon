@@ -1,0 +1,52 @@
+api GET /expenses
+  allow signedIn
+  return e in expenses where e.ownerId == user.id sort e.createdAt desc
+
+api GET /expenses/waiting
+  allow manager, finance
+  return e in expenses where e.status in [submitted, approved] sort e.status, e.spentOn
+
+api GET /expenses/{id}
+  allow signedIn
+  load expense: Expense = id
+  require expense.ownerId == user.id or user.role != employee else "Not yours"
+  return expense
+
+api GET /summary
+  allow signedIn
+  let mine = e in expenses where e.ownerId == user.id
+  let total = sum(e in mine: e.amount)
+  return {total: total, waiting: count(e in mine where e.status == submitted), average: total / count(mine) if count(mine) > 0 else none}
+
+api POST /expenses
+  allow signedIn
+  input title: Text max 100
+  input amount: Money min 0.01
+  input category: travel | meals | equipment | other
+  input spentOn: Date max today
+  load me: Person = user.id
+  add expense: Expense = {ownerId: me.id, ownerName: me.name, title: title, amount: amount, category: category, spentOn: spentOn, status: submitted, createdAt: now}
+  run approval(expense, me)
+  return expense
+
+api POST /expenses/{id}/decide
+  allow manager
+  input decision: approved | rejected
+  input reason: Text? max 300
+  load expense: Expense = id
+  require expense.status == submitted else "Already decided"
+  require decision == approved or reason != none else "Give a reason"
+  set expense.status = decision
+  set expense.reason = reason
+  return expense
+
+api POST /expenses/{id}/pay
+  allow finance
+  load expense: Expense = id
+  require expense.status == approved else "Not approved yet"
+  set expense.status = paid
+  return expense
+
+flow approval(expense: Expense, owner: Person)
+  wait 2d
+  send email to owner.email "Still waiting" "Your expense {expense.title} for {expense.amount as money} is still waiting." retry 2 when expense.status == submitted

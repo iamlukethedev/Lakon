@@ -1,0 +1,29 @@
+type Person
+  id: Id
+  name: Text
+  email: Email
+  role: employee | manager | finance
+
+type Expense
+  id: Id
+  ownerId: Id
+  ownerName: Text
+  title: Text
+  amount: Money
+  category: travel | meals | equipment | other
+  spentOn: Date
+  status: draft | submitted | approved | rejected | paid
+  reason: Text?
+  createdAt: DateTime
+
+type Summary
+  total: Money
+  waiting: Number
+  average: Money?
+
+table people: Person
+table expenses: Expense
+
+app "Expenses"
+  tabs MyExpenses, Approvals, Me
+  users people: Person

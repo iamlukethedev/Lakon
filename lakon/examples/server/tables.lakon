@@ -1,0 +1,14 @@
+# The backend of the nine example screens.
+table orders: Order
+table deliveries: Delivery
+table drivers: Driver
+table customers: Customer
+table issues: Issue
+
+# What the dashboard chart shows: one row for each day with a delivery.
+type DayRecord
+  id: Id
+  day: Date
+  delivered: Number
+
+table dayRecords: DayRecord

@@ -1,0 +1,23 @@
+# Tell the admins when nobody has picked a ticket up.
+flow unclaimed(ticket: Ticket)
+  wait 4h
+  for p in people where p.role == admin
+    send email to p.email "Nobody has taken: {ticket.subject}" "Raised by {ticket.authorName} on {ticket.createdAt as datetime}." retry 3 when ticket.assignee == none
+
+# Check back with the customer, then let an agent close it.
+flow followUp(ticket: Ticket)
+  wait 2d
+  send email to ticket.authorEmail "Is it fixed? {ticket.subject}" "If not, reply in the app and it opens again." retry 3 when ticket.status == resolved
+  wait 1d
+  ask agent "Close \"{ticket.subject}\" for good?" when ticket.status == resolved
+  set ticket.status = closed when ticket.status == resolved
+
+# Overdue tickets become urgent; ones the customer left for a week are resolved.
+flow tidy every 1h
+  for t in tickets where t.status == open and t.dueAt < now and t.escalated == none
+    set t.priority = urgent
+    set t.escalated = true
+  for t in tickets where t.status == waiting and t.updatedAt < today - 7d
+    set t.status = resolved
+    set t.updatedAt = now
+    run followUp(t)

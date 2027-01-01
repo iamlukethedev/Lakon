@@ -1,0 +1,68 @@
+# Ticks, named replies, disabled buttons, bracketed lists, guards, inherited rules and `empty` after a list.
+app "A"
+  home Main
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+
+type Item
+  id: Id
+  name: Text
+  code: Text?
+  n: Number
+  done: Bool
+
+table items: Item
+
+api GET /items
+  allow signedIn
+  input plate: Text = ""
+  return i in items where i.name contains plate
+
+api POST /items
+  allow signedIn
+  input name: Text max 40
+  input n: Number whole min 0 max 30 = 0
+  input code: Text? min 2
+  require alphanumeric(replace(name, " ", "")) else 400 "Letters and digits"
+  require count([i in items where i.name == upper(name)]) == 0 else "Taken"
+  add item: Item = {name: upper(name), code: code, n: n, done: false}
+  return item
+
+api POST /done
+  allow signedIn
+  input ids: [Id]
+  require count(ids) > 0 else 404 "Nothing"
+  for i in items where i.id in ids
+    set i.done = true
+  return {count: count(ids), top: max(i in items: i.n) if count(items) > 0 else 0}
+
+screen Main
+  state picked: [Id] = []
+  state plate: Text = ""
+  state last: Number = 0
+  data items: [Item] = GET /items
+  data found: [Item] = GET /items?plate={plate} when plate != ""
+  search plate "Find"
+  list i in found
+    text i.name
+  empty "Nothing found"
+  list i in items where not i.done
+    tick picked i.id "Select {i.name}"
+    badge "chosen" when i.id in picked
+  empty "No items"
+  section "Totals"
+    bars i in items where i.done: i.name, i.n
+    text "{first(items).name} leads" when count(items) > 0
+    empty "No numbers"
+  button "Done ({count(picked)})" -> POST /done {ids: picked} as result then set last = result.top then toast "Done {result.count}" disabled if count(picked) == 0
+  button "None" -> set picked = [i in items where i.done: i.id]
+  form "Add" -> POST /items then toast "Added"
+    field name: Text "Name"
+    field n: Number "Number" = 0
+    field code: Text? "Code"

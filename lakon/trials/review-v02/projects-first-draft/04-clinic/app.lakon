@@ -1,0 +1,156 @@
+app "Clinic"
+  tabs Today, Patients, Account
+  users staffMembers: Staff
+
+type Staff
+  id: Id
+  name: Text
+  email: Email
+  role: doctor | receptionist
+
+type Patient
+  id: Id
+  name: Text
+  born: Date
+  phone: Text?
+  email: Email?
+
+type Appointment
+  id: Id
+  patientId: Id
+  patientName: Text
+  doctorId: Id
+  startsAt: DateTime
+  minutes: Number
+  status: booked | arrived | done | noShow
+  notes: Text?
+
+table staffMembers: Staff
+table patients: Patient
+table appointments: Appointment
+
+api GET /appointments
+  allow doctor, receptionist
+  input day: Date = today
+  return a in appointments where a.startsAt == day sort a.startsAt
+
+api GET /doctors
+  allow receptionist
+  return s in staffMembers where s.role == doctor sort s.name
+
+api GET /patients
+  allow doctor, receptionist
+  return p in patients sort p.name
+
+api POST /patients
+  allow receptionist
+  input name: Text
+  input born: Date max today
+  input phone: Text?
+  input email: Email?
+  add patient: Patient = {name: name, born: born, phone: phone, email: email}
+  return patient
+
+api GET /patients/{id}
+  allow doctor, receptionist
+  load patient: Patient = id
+  return {patient: patient, visits: a in appointments where a.patientId == id sort a.startsAt desc}
+
+type PatientPage
+  patient: Patient
+  visits: [Appointment]
+
+api POST /patients/{id}/appointments
+  allow receptionist
+  input doctorId: Id
+  input startsAt: DateTime min now
+  input minutes: Number = 15 min 5 max 120
+  load patient: Patient = id
+  load doctor: Staff = doctorId
+  require doctor.role == doctor else "Pick a doctor"
+  let clash = a in appointments where a.doctorId == doctorId and a.startsAt == startsAt
+  require count(clash) == 0 else "That time is taken"
+  add appointment: Appointment = {patientId: id, patientName: patient.name, doctorId: doctorId, startsAt: startsAt, minutes: minutes, status: booked}
+  run reminder(appointment)
+  return appointment
+
+api PATCH /appointments/{id}
+  allow doctor, receptionist
+  input status: arrived | done | noShow
+  input notes: Text?
+  load appointment: Appointment = id
+  set appointment.status = status
+  set appointment.notes = notes when notes != none
+  return appointment
+
+flow reminder(appointment: Appointment)
+  load patient: Patient = appointment.patientId
+  send email to patient.email "Your appointment" "See you {appointment.startsAt as datetime}" when patient.email != none
+  on fail -> run phoneUp(appointment)
+
+flow phoneUp(appointment: Appointment)
+  ask receptionist "Email to {appointment.patientName} failed. Have you phoned them?"
+  set appointment.notes = "Confirmed by phone"
+
+screen Today
+  title "Today"
+  data appointments: [Appointment] = GET /appointments
+  let waiting = a in appointments where a.status == arrived
+  grid 2
+    stat "Booked" count(appointments)
+    stat "Waiting" count(waiting) warning
+  list a in appointments sort a.startsAt -> go PatientDetail(a.patientId)
+    row spread
+      text a.startsAt as time bold
+      text a.patientName
+      badge a.status danger if a.status == noShow else muted
+    row when a.status == booked
+      button "Arrived" -> PATCH /appointments/{a.id} {status: arrived} then refresh
+      button "No show" danger -> confirm "Mark as no show?" then PATCH /appointments/{a.id} {status: noShow} then refresh
+    empty "No appointments today"
+
+screen Patients
+  title "Patients"
+  data patients: [Patient] = GET /patients
+  state query: Text = ""
+  search query "Name or phone"
+  list p in patients where p.name contains query or p.phone contains query -> go PatientDetail(p.id)
+    text p.name
+    text p.born as date small muted
+    empty "No patients"
+  button "New patient" when user.role == receptionist -> go NewPatient
+
+screen NewPatient
+  title "New patient"
+  form "Save" -> POST /patients then back
+    field name: Text "Name" required
+    field born: Date "Date of birth" required max today
+    field phone: Text? "Phone"
+    field email: Email? "Email"
+
+screen PatientDetail(id: Id)
+  title page.patient.name
+  data page: PatientPage = GET /patients/{id}
+  text page.patient.phone
+  text page.patient.email
+  button "Book" when user.role == receptionist -> go Book(id)
+  section "Visits"
+    list v in page.visits
+      text v.startsAt as datetime
+      text v.notes muted
+      empty "No visits"
+
+screen Book(id: Id)
+  title "Book"
+  data doctors: [Staff] = GET /doctors
+  state doctorId: Id? = none
+  list d in doctors -> set doctorId = d.id
+    text d.name bold when d.id == doctorId
+    text d.name when d.id != doctorId
+  form "Book" -> POST /patients/{id}/appointments {doctorId: doctorId, startsAt: startsAt, minutes: minutes} then back when doctorId != none
+    field startsAt: DateTime "Starts" required min now
+    field minutes: Number "Minutes" = 15 required min 5 max 120
+
+screen Account
+  title "Account"
+  button "Sign out" -> signOut

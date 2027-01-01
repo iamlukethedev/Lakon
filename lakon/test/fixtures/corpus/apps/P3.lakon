@@ -1,0 +1,11 @@
+app "Practice"
+  home Books
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: admin | staff
+
+table people: Person

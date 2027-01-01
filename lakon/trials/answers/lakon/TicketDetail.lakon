@@ -1,0 +1,16 @@
+screen TicketDetail(id: Id)
+  title "Ticket {ticket.number}"
+  data ticket: Ticket = GET /tickets/{id}
+  data messages: [Message] = GET /tickets/{id}/messages
+  text ticket.subject heading
+  badge ticket.priority danger if ticket.priority == urgent else warning if ticket.priority == high else muted
+  text ticket.assignee if ticket.assignee != none else "Unassigned"
+  list m in messages sort m.sentAt
+    card
+      text m.author bold
+      text m.body
+      text m.sentAt as ago small muted
+    empty "No messages"
+  form "Send reply" -> POST /tickets/{id}/messages then refresh
+    field body: Text "Reply" required lines 4 max 1000
+  button "Close ticket" danger when ticket.status != closed -> confirm "Close this ticket?" then PATCH /tickets/{id} {status: closed} then back

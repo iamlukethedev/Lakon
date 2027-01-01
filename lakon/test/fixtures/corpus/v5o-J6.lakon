@@ -1,0 +1,114 @@
+type LeaveRequest
+  id: Id
+  personId: Id
+  name: Text max 80
+  email: Email
+  from: Date
+  to: Date
+  status: pending | approved | refused
+  createdAt: DateTime
+
+type LeaveView
+  id: Id
+  personId: Id
+  name: Text
+  email: Email
+  from: Date
+  to: Date
+  status: pending | approved | refused
+  days: Number
+
+type Holiday
+  id: Id
+  day: Date
+  name: Text max 60
+
+type LeaveBalance
+  left: Number
+
+table requests: LeaveRequest
+table holidays: Holiday
+
+api POST /holidays
+  allow manager
+  input day: Date
+  input name: Text max 60
+  require not any(h in holidays where h.day == day) else "Already a holiday"
+  add holiday: Holiday = {day: day, name: name}
+  return holiday
+
+api GET /leave
+  allow staff, manager
+  let off = h in holidays: h.day
+  return r in requests where user.role == manager or r.personId == user.id sort r.from, r.name, r.createdAt: {id: r.id, personId: r.personId, name: r.name, email: r.email, from: r.from, to: r.to, status: r.status, days: count(n in range(0, days(r.from, r.to)) where weekday(r.from + (n * 1d)) <= 5 and (r.from + (n * 1d)) not in off)} as LeaveView
+
+api GET /leave/balance
+  allow staff
+  let off = h in holidays: h.day
+  let mine = r in requests where r.personId == user.id and r.status != refused and year(r.from) == year(today)
+  let used = sum(r in mine: count(n in range(0, days(r.from, r.to)) where weekday(r.from + (n * 1d)) <= 5 and (r.from + (n * 1d)) not in off))
+  return {left: 25 - used} as LeaveBalance
+
+api POST /leave
+  allow staff
+  input name: Text max 80
+  input email: Email
+  input from: Date
+  input to: Date
+  require to >= from else 400 "To can't be before from"
+  require from >= today else "Date has passed"
+  require year(from) == year(to) else "Split at the year end"
+  let off = h in holidays: h.day
+  let dates = n in range(0, days(from, to)): from + (n * 1d)
+  let working = d in dates where weekday(d) <= 5 and d not in off
+  require count(working) > 0 else "No working days"
+  let mine = r in requests where r.personId == user.id and r.status != refused
+  require not any(r in mine where r.from <= to and r.to >= from) else "Overlaps your leave"
+  let used = sum(r in mine where year(r.from) == year(from): count(n in range(0, days(r.from, r.to)) where weekday(r.from + (n * 1d)) <= 5 and (r.from + (n * 1d)) not in off))
+  require count(working) <= 25 - used else "Not enough days left"
+  add leave: LeaveRequest = {personId: user.id, name: name, email: email, from: from, to: to, status: pending, createdAt: now}
+  return {id: leave.id, personId: leave.personId, name: leave.name, email: leave.email, from: leave.from, to: leave.to, status: leave.status, days: count(working)} as LeaveView
+
+api POST /leave/{id}/decide
+  allow manager
+  input approve: Bool
+  load leave: LeaveRequest = id
+  require leave.status == pending else "Not pending"
+  let off = h in holidays: h.day
+  let dates = n in range(0, days(leave.from, leave.to)): leave.from + (n * 1d)
+  let working = d in dates where weekday(d) <= 5 and d not in off
+  let full = first(d in working where count(unique(r in requests where r.status == approved and r.personId != leave.personId and r.from <= d and r.to >= d: r.personId)) >= 2)
+  require full == none else "Team is full on {full as iso}" when approve
+  set leave.status = approved if approve else refused
+  run emailDecision(leave)
+  return {id: leave.id, personId: leave.personId, name: leave.name, email: leave.email, from: leave.from, to: leave.to, status: leave.status, days: count(working)} as LeaveView
+
+flow emailDecision(leave: LeaveRequest)
+  send email to leave.email "Leave from {leave.from as iso}: {leave.status as word}" "Your leave from {leave.from as iso} to {leave.to as iso} was {leave.status as word}." retry 3
+
+screen Leave
+  title "Leave"
+  data requested: [LeaveView] = GET /leave
+  data balance: LeaveBalance = GET /leave/balance when user.role == staff
+  text "Days left: {balance.left}" heading when balance != none
+  list r in requested
+    card
+      text r.name bold when user.role == manager
+      row spread
+        text "{r.from as iso} to {r.to as iso}"
+        badge r.status success if r.status == approved else danger if r.status == refused else warning
+      text "Days: {r.days}" muted
+      row when user.role == manager and r.status == pending
+        button "Approve" -> POST /leave/{r.id}/decide {approve: true}
+        button "Refuse" danger -> POST /leave/{r.id}/decide {approve: false}
+    empty "No leave"
+  section "New request" when user.role == staff
+    form "Request leave" -> POST /leave then toast "Leave requested"
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field from: Date "From" required
+      field to: Date "To" required
+  section "New holiday" when user.role == manager
+    form "Add holiday" -> POST /holidays then toast "Holiday added"
+      field day: Date "Day" required
+      field name: Text "Name" required max 60

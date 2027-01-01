@@ -1,0 +1,112 @@
+# The syntax added after the review of v0.2, for the fuzz to take apart.
+app "Desk"
+  tabs Board, Book
+  users people: Person
+  public Join
+  currency EUR
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+type Visit
+  id: Id
+  who: Text
+  email: Email
+  at: DateTime
+  until: DateTime?
+  price: Money
+  state: booked | done
+
+type Line
+  id: Id
+  who: Text
+  price: Money
+
+table people: Person
+table visits: Visit
+
+api GET /visits
+  allow signedIn
+  input state: booked | done?
+  return v in visits where state == none or v.state == state sort v.at
+
+api GET /lines
+  allow admin
+  return visits as Line
+
+api GET /sum
+  allow admin
+  let top = first(v in visits sort v.price desc)
+  return {avg: avg(v in visits: v.price), low: min(v in visits: v.at), high: max(v in visits: v.price), span: days(today, today + 3d), half: hours(now, now + 30m), r: round(2.4), share: sum(v in visits: v.price) / count(visits), top: top, all: v in visits sort v.who as Line, n: count((v in visits where v.price > 1))}
+
+api POST /visits
+  allow signedIn
+  input who: Text max 40
+  input email: Email
+  input at: DateTime min now
+  input price: Money min 0
+  add visit: Visit = {who: who, email: email, at: at, price: price * 1.2, state: booked}
+  run remind(visit.id, user.id)
+  return visit as Line
+
+api POST /join
+  allow anyone
+  input email: Email
+  let mine = first(p in people where p.email == email)
+  return {known: count(p in people where p.email == email) > 0, me: user.id != none and user.role != none and user.role == admin}
+
+flow remind(key: Id, by: Id)
+  wait 1h
+  load visit: Visit = key
+  send email to visit.email "Soon" "{visit.who} {visit.price * 2}" when visit.state == booked
+  load person: Person = by when visit.state == booked
+  set visit.until = now + 1h
+  ask admin "Did {visit.who} come?"
+  set visit.state = done
+
+type Sum
+  avg: Money?
+  low: DateTime?
+  high: Money?
+  span: Number
+  half: Number
+  r: Number
+  share: Money
+  top: Visit?
+  all: [Line]
+  n: Number
+
+screen Board
+  title "Board"
+  state state: booked | done? = none
+  data visits: [Visit] = GET /visits?state={state}
+  select state "State"
+  list v in visits sort v.at
+    row spread
+      text v.who bold
+      text v.price as money
+    text "{days(today, v.at)} {round(hours(now, v.at))}"
+    text v.until as datetime when v.until != none
+    button "Done" when v.state == booked -> refresh
+    button "Again" -> go Book when v.state == done and user.role == admin
+    empty "None"
+
+screen Book
+  title "Book"
+  data lines: [Line] = GET /lines
+  let top = first(l in lines sort l.price desc)
+  text top.who when top != none
+  stat "Average" avg(l in lines: l.price)
+  bars l in lines: l.who, max(x in lines where x.who == l.who: x.price)
+  form "Book" -> POST /visits then go Board
+    field who: Text "Who" required max 40
+    field email: Email "Email" required
+    field at: DateTime "When" required min now
+    field price: Money "Price" required min 0
+    text "Total {price * 1.2}" when price > 0
+
+screen Join
+  form "Join" -> POST /join then toast "Thanks"
+    field email: Email "Email" required

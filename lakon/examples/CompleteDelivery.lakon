@@ -1,0 +1,9 @@
+screen CompleteDelivery(id: Id)
+  title "Complete delivery"
+  data delivery: Delivery = GET /deliveries/{id}
+  text delivery.customer heading
+  text "Due {delivery.dueAt as datetime}"
+  form "Confirm" -> POST /deliveries/{id}/complete then go Dashboard
+    field outcome: delivered | failed "Outcome" = delivered
+    field recipient: Text "Recipient name" required when outcome == delivered
+    field reason: Text "Reason" required lines 4 when outcome == failed

@@ -1,0 +1,835 @@
+{
+  "name": "Lakon",
+  "scopeName": "source.lakon",
+  "patterns": [
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#appLines"
+    },
+    {
+      "include": "#statements"
+    },
+    {
+      "include": "#braces"
+    },
+    {
+      "include": "#expression"
+    }
+  ],
+  "repository": {
+    "comment": {
+      "match": "#.*$",
+      "name": "comment.line.number-sign.lakon"
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"|$",
+      "name": "string.quoted.double.lakon",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.lakon"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.lakon"
+        }
+      },
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.lakon"
+        },
+        {
+          "include": "#interpolation"
+        }
+      ]
+    },
+    "interpolation": {
+      "begin": "\\{",
+      "end": "\\}|$",
+      "name": "meta.interpolation.lakon",
+      "contentName": "meta.embedded.expression.lakon",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.interpolation.begin.lakon"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.interpolation.end.lakon"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}|$",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#expression"
+        }
+      ]
+    },
+    "path": {
+      "begin": "(?<![\\w.])(GET|POST|PUT|PATCH|DELETE)\\b[ \\t]*(?=/)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.other.method.lakon"
+        }
+      },
+      "end": "(?=[ \\t]|$|[,;]+[ \\t]*(?:#|$))",
+      "contentName": "string.unquoted.path.lakon",
+      "patterns": [
+        {
+          "match": "(\\{)([A-Za-z_]\\w*)(\\})",
+          "name": "meta.interpolation.lakon",
+          "captures": {
+            "1": {
+              "name": "punctuation.section.interpolation.begin.lakon"
+            },
+            "2": {
+              "name": "variable.parameter.path.lakon"
+            },
+            "3": {
+              "name": "punctuation.section.interpolation.end.lakon"
+            }
+          }
+        },
+        {
+          "include": "#interpolation"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "^(type)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "entity.name.type.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(page)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "entity.name.function.screen.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(content)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "entity.name.variable.table.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(site)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(screen)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "entity.name.function.screen.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(view)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "support.class.component.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(table)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "entity.name.variable.table.lakon"
+            }
+          }
+        },
+        {
+          "match": "^(api)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            }
+          }
+        },
+        {
+          "begin": "^(flow)[ \\t]+([A-Za-z_]\\w*)",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            },
+            "2": {
+              "name": "entity.name.function.flow.lakon"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "\\b(every)[ \\t]+(day|monday|tuesday|wednesday|thursday|friday|saturday|sunday)[ \\t]+(at)[ \\t]+(\\d{1,2}:\\d{2})\\b",
+              "captures": {
+                "1": {
+                  "name": "keyword.control.schedule.lakon"
+                },
+                "2": {
+                  "name": "keyword.control.schedule.lakon"
+                },
+                "3": {
+                  "name": "keyword.control.schedule.lakon"
+                },
+                "4": {
+                  "name": "constant.numeric.time.lakon"
+                }
+              }
+            },
+            {
+              "match": "\\bevery\\b(?![ \\t]*:)",
+              "name": "keyword.control.schedule.lakon"
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "match": "^(app)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.lakon"
+            }
+          }
+        }
+      ]
+    },
+    "appLines": {
+      "patterns": [
+        {
+          "begin": "^[ \\t]+(tabs|home|public|menu)\\b(?![ \\t]*[:.=(])",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "\\b(icon)[ \\t]+([a-z]+)\\b",
+              "captures": {
+                "1": {
+                  "name": "support.constant.style.lakon"
+                },
+                "2": {
+                  "name": "constant.other.icon.lakon"
+                }
+              }
+            },
+            {
+              "match": "[A-Za-z_]\\w*",
+              "name": "entity.name.function.screen.lakon"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.lakon"
+            }
+          ]
+        },
+        {
+          "match": "^[ \\t]+(theme)[ \\t]+(\"#[0-9A-Fa-f]{3,6}\")(?:[ \\t]+(soft|sharp)\\b)?",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "string.quoted.double.lakon constant.other.color.lakon"
+            },
+            "3": {
+              "name": "support.constant.style.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(url)[ \\t]+(?=\")",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(currency)[ \\t]+([A-Z]{3})\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "constant.other.currency.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(users)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "entity.name.variable.table.lakon"
+            }
+          }
+        }
+      ]
+    },
+    "statements": {
+      "patterns": [
+        {
+          "begin": "^[ \\t]+([A-Za-z_]\\w*)(?=[ \\t]*:[ \\t]*(?:\\[[ \\t]*)*[A-Z]\\w*[ \\t\\]?]*[ \\t](?:min|max|whole)\\b)",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "variable.other.property.lakon"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "(?<=[\\w?\\]][ \\t])(min|max|whole)\\b(?![.(:])",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.rule.lakon"
+                }
+              }
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "^[ \\t]+(field|input|rows)[ \\t]+([A-Za-z_]\\w*)",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "variable.other.declaration.lakon"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#string"
+            },
+            {
+              "match": "(?<![\\w.])(add|remove)(?=[ \\t]+\")",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.rule.lakon"
+                }
+              }
+            },
+            {
+              "match": "(?<![\\w.])(?<!\\bwhen |= |\\bif |\\band |\\bor |\\bnot )(required|min|max|whole|lines|typed)\\b(?![.(:])",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.rule.lakon"
+                }
+              }
+            },
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "begin": "^[ \\t]+(allow)\\b(?![ \\t]*[:.=(])",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "match": "\\b(anyone|signedIn)\\b",
+              "name": "constant.language.access.lakon"
+            },
+            {
+              "match": "[A-Za-z_]\\w*",
+              "name": "entity.name.tag.role.lakon"
+            },
+            {
+              "match": ",",
+              "name": "punctuation.separator.lakon"
+            }
+          ]
+        },
+        {
+          "match": "^[ \\t]+(data|state|let|load|add)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "variable.other.declaration.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(use)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "support.function.view.lakon"
+            },
+            "2": {
+              "name": "support.class.component.lakon"
+            }
+          }
+        },
+        {
+          "begin": "^[ \\t]+(date)[ \\t]+([A-Za-z_]\\w*)(?=[^#]*[ \\t](?:min|max|typed)\\b)",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "support.function.view.lakon"
+            },
+            "2": {
+              "name": "variable.other.readwrite.lakon"
+            }
+          },
+          "patterns": [
+            {
+              "match": "(?<=[\\w\")\\]] )(min|max|typed)\\b(?![.(:])",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.rule.lakon"
+                }
+              }
+            },
+            {
+              "include": "$self"
+            }
+          ]
+        },
+        {
+          "match": "^[ \\t]+(search|select|toggle|date|pick|tick)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "support.function.view.lakon"
+            },
+            "2": {
+              "name": "variable.other.readwrite.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(text|badge|icon|image|stat|bars|progress|button|row|column|card|grid|section|list|form|empty|hero|aside|markdown|contents|link|quote|code)(?![\\w]|[ \\t]*[:.=])",
+          "captures": {
+            "1": {
+              "name": "support.function.view.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(on)[ \\t]+(fail)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.lakon"
+            },
+            "2": {
+              "name": "keyword.control.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(go)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "entity.name.function.screen.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(title|about|footer|open|require|set|remove|return|wait|for|back|refresh|confirm|toast)(?![\\w]|[ \\t]*[:.=])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            }
+          }
+        },
+        {
+          "match": "^[ \\t]+(run)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "entity.name.function.flow.lakon"
+            }
+          }
+        }
+      ]
+    },
+    "actions": {
+      "patterns": [
+        {
+          "match": "(->|(?<![\\w.])then\\b)(?:[ \\t]*(?:(go)[ \\t]+([A-Za-z_]\\w*)|(run)[ \\t]+([A-Za-z_]\\w*)|(back|refresh|open|set|confirm|toast|signOut|send|add|remove|wait)\\b(?![ \\t]*[:.])))?",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.flow.lakon"
+            },
+            "2": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "3": {
+              "name": "entity.name.function.screen.lakon"
+            },
+            "4": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "5": {
+              "name": "entity.name.function.flow.lakon"
+            },
+            "6": {
+              "name": "keyword.other.statement.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w.])(send)[ \\t]+(email)[ \\t]+(to)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "keyword.other.channel.lakon"
+            },
+            "3": {
+              "name": "keyword.other.to.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w.])(ask)[ \\t]+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.statement.lakon"
+            },
+            "2": {
+              "name": "entity.name.tag.role.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w.])(retry)[ \\t]+(\\d+)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.lakon"
+            },
+            "2": {
+              "name": "constant.numeric.lakon"
+            }
+          }
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "match": "(:)[ \\t]*((?:\\[[ \\t]*)?[a-z]\\w*(?:[ \\t]*\\|[ \\t]*[a-z]\\w*)+(?:[ \\t]*\\])?)([ \\t]*\\?)?",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.lakon"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "\\|",
+                  "name": "keyword.operator.choice.lakon"
+                },
+                {
+                  "match": "[A-Za-z_]\\w*",
+                  "name": "constant.other.choice.lakon"
+                }
+              ]
+            },
+            "3": {
+              "name": "keyword.operator.optional.lakon"
+            }
+          }
+        },
+        {
+          "match": "(:)[ \\t]*((?:\\[[ \\t]*)*)(?:(Text|Number|Bool|Money|DateTime|Date|Id|Email|Url|Photo|Password)|([A-Z]\\w*))\\b((?:[ \\t]*\\])*)([ \\t]*\\?)?",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.type.lakon"
+            },
+            "2": {
+              "name": "punctuation.definition.list.lakon"
+            },
+            "3": {
+              "name": "support.type.primitive.lakon"
+            },
+            "4": {
+              "name": "entity.name.type.lakon"
+            },
+            "5": {
+              "name": "punctuation.definition.list.lakon"
+            },
+            "6": {
+              "name": "keyword.operator.optional.lakon"
+            }
+          }
+        }
+      ]
+    },
+    "style": {
+      "match": "(?<=[\\w\")\\]][ \\t])(?<!\\btext |\\bbadge |\\bimage |\\bnot |\\band |\\bor |\\bwhen |\\bin |\\breturn |\\bset |\\blet |\\bas |\\bif )(title|heading|small|bold|muted|success|warning|danger|spread|round|wide|square|numbered|quiet)(?![\\w.(:])(?=[ \\t]*(?:$|#|->|(?:when|if|title|heading|small|bold|muted|success|warning|danger|spread|round|wide|square|numbered|quiet)\\b|disabled\\b))",
+      "name": "support.constant.style.lakon"
+    },
+    "disabled": {
+      "match": "(?<=[\\w\")\\]][ \\t])(?<!\\btext |\\bbadge |\\bimage |\\bnot |\\band |\\bor |\\bwhen |\\bin |\\breturn |\\bset |\\blet |\\bas |\\bif )disabled(?=[ \\t]*(?:$|#|->)|[ \\t]+(?:if|when)\\b)",
+      "name": "support.constant.style.lakon"
+    },
+    "expression": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#path"
+        },
+        {
+          "include": "#method"
+        },
+        {
+          "include": "#actions"
+        },
+        {
+          "include": "#types"
+        },
+        {
+          "match": "(?<=Photo[ \\t]|Photo\\?[ \\t])public\\b",
+          "name": "keyword.other.rule.lakon"
+        },
+        {
+          "match": "(\\.)[ \\t]*([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.lakon"
+            },
+            "2": {
+              "name": "variable.other.member.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<=[\\w\")\\]][ \\t]|^[ \\t]+)(icon)[ \\t]+([a-z]+)(?=[ \\t]*(?:$|#|->|(?:when|if|muted|success|warning|danger|disabled)\\b))",
+          "captures": {
+            "1": {
+              "name": "support.constant.style.lakon"
+            },
+            "2": {
+              "name": "constant.other.icon.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<=[\\w\")\\]}][ \\t])limit(?=[ \\t]+[\\w(-])",
+          "name": "keyword.control.lakon"
+        },
+        {
+          "include": "#style"
+        },
+        {
+          "include": "#disabled"
+        },
+        {
+          "match": "(?<![\\w.])(as)[ \\t]+(money[ \\t]+whole|money|percent|decimal|grouped|longDate|datetime|date|time|ago|iso|word|weekday|month)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.lakon"
+            },
+            "2": {
+              "name": "support.constant.format.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w.])(as)[ \\t]+([A-Z]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.lakon"
+            },
+            "2": {
+              "name": "entity.name.type.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w.])(as)[ \\t]+([a-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.lakon"
+            },
+            "2": {
+              "name": "variable.other.declaration.lakon"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\w.])from(?=[ \\t]+(?!not\\b)[A-Za-z_]\\w*[ \\t]+in\\b)",
+          "name": "keyword.control.lakon"
+        },
+        {
+          "match": "\\b(if|else|when|where|sort|desc)\\b(?![ \\t]*:)",
+          "name": "keyword.control.lakon"
+        },
+        {
+          "match": "\\b(and|or|not|in|contains|startsWith|endsWith)\\b(?![ \\t]*:)",
+          "name": "keyword.operator.word.lakon"
+        },
+        {
+          "match": "\\b(true|false)\\b(?![ \\t]*:)",
+          "name": "constant.language.boolean.lakon"
+        },
+        {
+          "match": "\\b(none|now|today)\\b(?![ \\t]*:)",
+          "name": "constant.language.lakon"
+        },
+        {
+          "match": "\\b(count|sum|avg|min|max|first|any|unique|range|dates)(?=[ \\t]*\\()",
+          "name": "support.function.aggregate.lakon"
+        },
+        {
+          "match": "\\b(days|hours|round|floor|ceil|sqrt|weekday|year|month|hour|minute|lower|upper|replace|split|join|random|validEmail|alphanumeric|plural|flat|length)(?=[ \\t]*\\()",
+          "name": "support.function.builtin.lakon"
+        },
+        {
+          "match": "\\buser\\b(?=\\.)",
+          "name": "variable.language.user.lakon"
+        },
+        {
+          "match": "\\b\\d+(?:\\.\\d+)?(mo|s|m|h|d|w|y)\\b",
+          "name": "constant.numeric.duration.lakon",
+          "captures": {
+            "1": {
+              "name": "keyword.other.unit.duration.lakon"
+            }
+          }
+        },
+        {
+          "match": "\\b\\d+(?:\\.\\d+)?\\b",
+          "name": "constant.numeric.lakon"
+        },
+        {
+          "match": "\\b(Text|Number|Bool|Money|DateTime|Date|Id|Email|Url|Photo|Password)\\b(?![ \\t]*[:(])",
+          "name": "support.type.primitive.lakon"
+        },
+        {
+          "match": "(?<!\\bin )\\b([A-Za-z_]\\w*)(?=[ \\t]*:)",
+          "name": "variable.other.property.lakon"
+        },
+        {
+          "match": "\\b[A-Z]\\w*(?=\\()",
+          "name": "entity.name.function.screen.lakon"
+        },
+        {
+          "match": "[A-Za-z_]\\w*",
+          "name": "variable.other.lakon"
+        },
+        {
+          "match": "==|!=|<=|>=|<|>",
+          "name": "keyword.operator.comparison.lakon"
+        },
+        {
+          "match": "[+\\-*/]",
+          "name": "keyword.operator.arithmetic.lakon"
+        },
+        {
+          "match": "=",
+          "name": "keyword.operator.assignment.lakon"
+        },
+        {
+          "match": "\\?\\?",
+          "name": "keyword.operator.coalescing.lakon"
+        },
+        {
+          "match": "\\?",
+          "name": "keyword.operator.optional.lakon"
+        },
+        {
+          "match": "[,:]",
+          "name": "punctuation.separator.lakon"
+        }
+      ]
+    },
+    "method": {
+      "match": "(?<![\\w.])(GET|POST|PUT|PATCH|DELETE)\\b(?![ \\t]*[:.=(])",
+      "name": "keyword.other.method.lakon"
+    }
+  }
+}

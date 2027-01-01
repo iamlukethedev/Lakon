@@ -1,0 +1,103 @@
+# G5 Incident reports
+
+type Incident
+  id: Id
+  ref: Text
+  what: Text
+  where: Text
+  happenedAt: DateTime
+  injury: Bool
+  injured: Text?
+  treatment: noTreatment | firstAid | hospital?
+  severity: high | medium | low
+  status: new | investigating | resolved
+  outcome: Text?
+  createdAt: DateTime
+
+type MonthCount
+  month: Text
+  total: Number
+  withInjury: Number
+
+table incidents: Incident
+
+api POST /incidents
+  allow signedIn
+  input what: Text max 1000
+  input where: Text max 100
+  input happenedAt: DateTime
+  input injury: Bool
+  input injured: Text? max 80
+  input treatment: noTreatment | firstAid | hospital?
+  require what != "" else 400 "What happened is required"
+  require where != "" else 400 "Where is required"
+  require happenedAt <= now else 400 "Time is in the future"
+  require injury == false or (injured != none and treatment != none) else 400 "Injured and treatment are required"
+  let injuredKept = injured if injury else none
+  let treatmentKept = treatment if injury else none
+  let n = count(i in incidents where year(i.createdAt) == year(now)) + 1
+  add incident: Incident = {ref: "INC-{year(now)}-{n}", what: what, where: where, happenedAt: happenedAt, injury: injury, injured: injuredKept, treatment: treatmentKept, severity: hospital if treatmentKept == hospital else (medium if treatmentKept == firstAid else low), status: new, outcome: none, createdAt: now}
+  return incident
+
+api GET /incidents
+  allow manager
+  input status: new | investigating | resolved?
+  return i in incidents where status == none or i.status == status sort i.severity, i.happenedAt desc
+
+api POST /incidents/{id}/investigate
+  allow manager
+  load incident: Incident = id
+  require incident.status == new else "Already started"
+  set incident.status = investigating
+  return incident
+
+api POST /incidents/{id}/resolve
+  allow manager
+  input outcome: Text max 500
+  load incident: Incident = id
+  require incident.status != new else "Investigate it first"
+  require incident.status != resolved else "Already resolved"
+  set incident.status = resolved
+  set incident.outcome = outcome
+  return incident
+
+api GET /incidents/monthly
+  allow manager
+  let months = k in range(0, 11) sort k desc: now - (k * 1mo)
+  return d in months: {month: "{year(d)}-{floor(month(d) / 10)}{month(d) - floor(month(d) / 10) * 10}", total: count(i in incidents where year(i.happenedAt) == year(d) and month(i.happenedAt) == month(d)), withInjury: count(i in incidents where year(i.happenedAt) == year(d) and month(i.happenedAt) == month(d) and i.injury)}
+
+screen Report
+  title "Report"
+  form "Report" -> POST /incidents then toast "Incident recorded"
+    field what: Text "What happened" required max 1000 lines 4
+    field where: Text "Where" required max 100
+    field happenedAt: DateTime "When" = now required
+    field injury: Bool "Injury" = false
+    field injured: Text "Who was injured" required max 80 when injury
+    field treatment: noTreatment | firstAid | hospital "Treatment" = noTreatment required when injury
+
+screen Incidents
+  title "Incidents"
+  state status: new | investigating | resolved? = none
+  data monthly: [MonthCount] = GET /incidents/monthly
+  data items: [Incident] = GET /incidents?status={status}
+  let totalAll = sum(m in monthly: m.total)
+  section "Last 12 months"
+    bars m in monthly: m.month, m.total when totalAll > 0
+    bars m in monthly: m.month, m.withInjury when totalAll > 0
+    text "Nothing in the last 12 months" muted when totalAll == 0
+  select status "Status"
+  list i in items
+    row spread
+      text i.ref bold
+      badge i.severity danger if i.severity == high else warning if i.severity == medium else muted
+      badge i.status
+    text i.where muted
+    button "Investigate" -> POST /incidents/{i.id}/investigate when i.status == new
+    button "Resolve" -> go Resolve(i.id) when i.status == investigating
+  empty "No incidents"
+
+screen Resolve(id: Id)
+  title "Resolve incident"
+  form "Resolve" -> POST /incidents/{id}/resolve then back
+    field outcome: Text "Outcome" required max 500 lines 4

@@ -1,0 +1,130 @@
+app "Gym"
+  tabs Classes, Mine, Account
+  users members: Member
+
+type Member
+  id: Id
+  name: Text
+  email: Email
+  role: member | coach
+  joinedOn: Date
+
+type Class
+  id: Id
+  name: Text
+  coachId: Id
+  startsAt: DateTime
+  places: Number
+  cancelled: Bool
+
+type Booking
+  id: Id
+  classId: Id
+  className: Text
+  startsAt: DateTime
+  memberId: Id
+  cameAt: DateTime?
+
+type ClassRow
+  id: Id
+  name: Text
+  startsAt: DateTime
+  left: Number
+  booked: Bool
+
+table members: Member
+table classes: Class
+table bookings: Booking
+
+api GET /classes
+  allow signedIn
+  return c in classes where c.startsAt > now and not c.cancelled sort c.startsAt
+
+api GET /classes/{id}
+  allow signedIn
+  load class: Class = id
+  let booked = b in bookings where b.classId == id
+  return {id: class.id, name: class.name, startsAt: class.startsAt, left: class.places - count(booked), booked: count(b in booked where b.memberId == user.id) > 0}
+
+api POST /classes
+  allow coach
+  input name: Text
+  input startsAt: DateTime min now
+  input places: Number = 12 min 1 max 50
+  add class: Class = {name: name, coachId: user.id, startsAt: startsAt, places: places, cancelled: false}
+  return class
+
+api POST /classes/{id}/book
+  allow member, coach
+  load class: Class = id
+  require class.startsAt > now else "This class has started"
+  require not class.cancelled else "This class is cancelled"
+  let booked = b in bookings where b.classId == id
+  require count(booked) < class.places else "The class is full"
+  require count(b in booked where b.memberId == user.id) == 0 else "Already booked"
+  add booking: Booking = {classId: id, className: class.name, startsAt: class.startsAt, memberId: user.id}
+  return booking
+
+api DELETE /bookings/{id}
+  allow signedIn
+  load booking: Booking = id
+  require booking.memberId == user.id else "Not your booking"
+  require booking.startsAt > now + 2h else "Too late to cancel"
+  remove booking
+
+api GET /bookings
+  allow signedIn
+  return b in bookings where b.memberId == user.id sort b.startsAt
+
+api POST /classes/{id}/cancel
+  allow coach
+  load class: Class = id
+  set class.cancelled = true
+  run tellEveryone(class)
+
+flow tellEveryone(class: Class)
+  for b in bookings where b.classId == class.id
+    for m in members where m.id == b.memberId
+      send email to m.email "{class.name} cancelled" "Sorry, {class.name} on {class.startsAt as datetime} is cancelled."
+    remove b
+
+screen Classes
+  title "Classes"
+  data classes: [Class] = GET /classes
+  section "Today"
+    list c in classes where c.startsAt == today -> go ClassDetail(c.id)
+      text c.name bold
+      text c.startsAt as time muted
+      empty "No classes today"
+  section "Later"
+    list c in classes where c.startsAt > today -> go ClassDetail(c.id)
+      text c.name bold
+      text c.startsAt as datetime muted
+  button "Add class" when user.role == coach -> go AddClass
+
+screen AddClass
+  title "Add class"
+  form "Add for tomorrow" -> POST /classes {name: name, startsAt: now + 1d, places: places} then back
+    field name: Text "Name" required
+    field places: Number "Places" = 12 required min 1 max 50
+
+screen ClassDetail(id: Id)
+  title class.name
+  data class: ClassRow = GET /classes/{id}
+  text class.startsAt as datetime
+  text "{class.left} places left" danger if class.left == 0 else success
+  button "Book" when class.left > 0 and not class.booked -> POST /classes/{id}/book then toast "Booked" then refresh
+  button "Cancel class" danger when user.role == coach -> confirm "Cancel for everyone?" then POST /classes/{id}/cancel then back
+
+screen Mine
+  title "My bookings"
+  data bookings: [Booking] = GET /bookings
+  list b in bookings where b.startsAt >= today
+    text b.className bold
+    text b.startsAt as datetime
+    button "Cancel" danger when b.startsAt > now + 2h -> confirm "Cancel?" then DELETE /bookings/{b.id} then refresh
+    empty "Nothing booked"
+
+screen Account
+  title "Account"
+  button "Sign out" -> signOut

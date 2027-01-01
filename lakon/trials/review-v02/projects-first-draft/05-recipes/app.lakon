@@ -1,0 +1,81 @@
+app "Recipes"
+  home Recipes
+
+type Ingredient
+  name: Text
+  amount: Number
+  unit: Text?
+
+type Recipe
+  id: Id
+  name: Text
+  minutes: Number
+  serves: Number
+  tags: [Text]
+  ingredients: [Ingredient]
+  favourite: Bool
+  addedAt: DateTime
+
+table recipes: Recipe
+
+api GET /recipes
+  allow anyone
+  input maxMinutes: Number?
+  input favourites: Bool = false
+  return r in recipes where (maxMinutes == none or r.minutes <= maxMinutes) and (not favourites or r.favourite) sort r.favourite desc, r.name
+
+api GET /recipes/{id}
+  allow anyone
+  load recipe: Recipe = id
+  return recipe
+
+api POST /recipes
+  allow anyone
+  input name: Text max 80
+  input minutes: Number min 1
+  input serves: Number min 1
+  add recipe: Recipe = {name: name, minutes: minutes, serves: serves, tags: [], ingredients: [], favourite: false, addedAt: now}
+  return recipe
+
+api POST /recipes/{id}/favourite
+  allow anyone
+  load recipe: Recipe = id
+  set recipe.favourite = not recipe.favourite
+  return recipe
+
+screen Recipes
+  title "Recipes"
+  data recipes: [Recipe] = GET /recipes
+  state query: Text = ""
+  state quick: Bool = false
+  search query "Search"
+  toggle quick "Under 30 minutes"
+  list r in recipes where r.name contains query and (not quick or r.minutes < 30) -> go RecipeDetail(r.id)
+    row spread
+      text r.name bold
+      text "{r.minutes} min" muted
+    text "Favourite" small success when r.favourite
+    empty "No recipes"
+  button "Add" -> go AddRecipe
+
+screen RecipeDetail(id: Id)
+  title recipe.name
+  data recipe: Recipe = GET /recipes/{id}
+  state serves: Number = 4
+  row
+    button "Fewer" when serves > 1 -> set serves = serves - 1
+    text "Serves {serves}"
+    button "More" -> set serves = serves + 1
+  section "Ingredients"
+    list i in recipe.ingredients
+      text "{i.amount * serves / recipe.serves} {i.unit} {i.name}"
+  button "Remove favourite" when recipe.favourite -> POST /recipes/{id}/favourite then refresh
+  button "Favourite" when not recipe.favourite -> POST /recipes/{id}/favourite then refresh
+
+screen AddRecipe
+  title "Add recipe"
+  form "Save" -> POST /recipes then back
+    field name: Text "Name" required max 80
+    field minutes: Number "Minutes" required min 1
+    field serves: Number "Serves" = 4 required min 1
+    text "About {minutes / serves} minutes per person" small muted

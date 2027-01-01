@@ -1,0 +1,14 @@
+screen Filter
+  title "Filter"
+  data orders: [Order] = GET /orders
+  state minimum: Number = 0
+  state city: Text = ""
+  let visible = o in orders where o.total >= minimum and o.customer contains city
+  let average = sum(o in visible: o.total) / count(visible)
+  row
+    button "Any" -> set minimum = 0
+    button "Over 100" -> set minimum = 100
+  search city "Customer"
+  text "Average {average as money}" when count(visible) > 0
+  text "{count(visible)} of {count(orders)} orders" small muted
+  bars o in visible: o.createdAt as date, o.total

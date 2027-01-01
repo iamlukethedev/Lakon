@@ -1,0 +1,6 @@
+screen Quote
+  title "Quote"
+  form "Get quote" -> POST /quotes {miles: miles, urgent: urgent, price: miles * 2 if urgent else miles} then toast "Sent"
+    field miles: Number "Miles" required min 1
+    field urgent: Bool "Urgent" = false
+  text "Prices exclude tax" small muted

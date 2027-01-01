@@ -1,0 +1,12 @@
+screen BookRoom(id: Id)
+  title "Book a room"
+  data room: Room = GET /rooms/{id}
+  text room.name heading
+  text "Seats {room.capacity}"
+  text room.hourlyPrice as money
+  form "Book" -> POST /rooms/{id}/bookings then toast "Room booked" then back
+    field date: Date "Date" required min today
+    field hours: Number "Hours" = 1 required min 1 max 8
+    field purpose: Text "Purpose" required max 80
+    field catering: Bool "Catering" = false
+    field dietaryNotes: Text? "Dietary notes" lines 4 when catering

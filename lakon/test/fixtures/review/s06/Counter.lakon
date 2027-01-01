@@ -1,0 +1,9 @@
+screen Counter
+  title "Counter"
+  state n: Number = 0
+  text "{n}" heading
+  text "Even more than ten" warning when n > 10
+  row spread
+    button "-" when n > 0 -> set n = n - 1
+    button "+" -> set n = n + 1
+  button "Clear" danger -> confirm "Clear {n}?" then set n = 0

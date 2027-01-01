@@ -1,0 +1,11 @@
+screen NewTicket
+  title "New ticket"
+  form "Send ticket" -> POST /tickets then toast "Ticket sent" then go Tickets
+    field subject: Text "Subject"
+    field category: billing | bug | question "Category" = question
+    field invoice: Text? "Invoice number" when category == billing
+    field steps: Text? "Steps to reproduce" lines 3 when category == bug
+    field priority: low | normal | urgent "Priority" = normal
+    field reason: Text "Why is it urgent?" required when priority == urgent
+    field body: Text "What happened?" lines 5
+    text "We reply by {(now + 4h if priority == urgent else now + 2d) as datetime}" muted

@@ -1,0 +1,5 @@
+screen MapScreen(id: Id)
+  title "Map"
+  data order: Order = GET /orders/{id}
+  use RouteMap(orderId: order.id, label: "Order {order.id}", stops: count(order.items))
+  button "Refresh" -> refresh

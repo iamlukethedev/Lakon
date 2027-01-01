@@ -1,0 +1,206 @@
+site "Salt & Smoke"
+  theme "#b4451f"
+  menu Recipes, Techniques
+  footer "Salt & Smoke: cooking, shared"
+
+content techniques: Technique from "techniques/*.md"
+
+type Technique
+  slug: Text
+  title: Text
+  summary: Text
+  level: Text
+  date: Date
+  body: Markdown
+
+type Cook
+  id: Id
+  name: Text
+
+type Recipe
+  id: Id
+  slug: Text
+  title: Text
+  picture: Text
+  cook: Id
+  date: Date
+  minutes: Number min 1 whole
+  difficulty: easy | medium | hard
+  vegetarian: Bool
+  tags: [Text]
+  ingredients: [Text]
+  steps: [Text]
+  likes: Number whole
+
+type Card
+  id: Id
+  slug: Text
+  title: Text
+  picture: Text
+  date: Date
+  minutes: Number
+  difficulty: easy | medium | hard
+  vegetarian: Bool
+  likes: Number
+
+type Detail
+  id: Id
+  title: Text
+  picture: Text
+  cook: Text?
+  date: Date
+  minutes: Number
+  difficulty: easy | medium | hard
+  tags: [Text]
+  ingredients: [Text]
+  steps: [Text]
+  likes: Number
+
+type Totals
+  recipes: Number
+  cooks: Number
+
+type Signup
+  id: Id
+  email: Email
+
+table cooks: Cook
+table recipes: Recipe
+table signups: Signup
+
+api GET /totals
+  allow anyone
+  return {recipes: count(recipes), cooks: count(cooks)}
+
+api GET /recipes
+  allow anyone
+  return recipes as Card
+
+api GET /recipes/{slug}
+  allow anyone
+  let r = first(x in recipes where x.slug == slug)
+  require r != none else 404
+  let cook = first(c in cooks where c.id == r.cook)
+  return {id: r.id, title: r.title, picture: r.picture, cook: cook.name, date: r.date, minutes: r.minutes, difficulty: r.difficulty, tags: r.tags, ingredients: r.ingredients, steps: r.steps, likes: r.likes}
+
+api POST /recipes/{id}/like
+  allow anyone
+  load r: Recipe = id
+  set r.likes = r.likes + 1
+
+api POST /signups
+  allow anyone
+  input email: Email
+  add signup: Signup = {email: email} when not any(s in signups where s.email == email)
+
+page Home at "/"
+  title "Salt & Smoke"
+  about "Recipes and techniques from a community of home cooks."
+  data totals: Totals = GET /totals
+  data recipes: [Card] = GET /recipes
+  let newest = r in recipes sort r.date desc limit 3
+  let liked = r in recipes sort r.likes desc limit 5
+  hero "Salt & Smoke" "Cook it, share it, pass it on."
+    button "Recipes" -> go Recipes
+    button "Techniques" -> go Techniques
+  row
+    stat "Recipes" totals.recipes
+    stat "Cooks" totals.cooks
+  section "Newest recipes"
+    grid 3
+      list r in newest -> go RecipePage(r.slug)
+        card
+          image r.picture "{r.title}" wide
+          text r.title heading
+          text "{r.minutes} min" muted
+          badge r.difficulty
+  section "Most liked"
+    list r in liked numbered -> go RecipePage(r.slug)
+      row spread
+        text r.title
+        text "{r.likes} likes" muted
+  section "Join the list"
+    form "Sign up" -> POST /signups then toast "Thanks, you're on the list"
+      field email: Email "Email" required
+
+page Recipes at "/recipes"
+  title "Recipes"
+  about "Search and filter every recipe from our cooks."
+  data recipes: [Card] = GET /recipes
+  state query: Text = ""
+  state difficulty: easy | medium | hard? = none
+  state vegetarian: Bool = false
+  state order: newest | liked = newest
+  let found = r in recipes where r.title contains query and (difficulty == none or r.difficulty == difficulty) and (not vegetarian or r.vegetarian)
+  let byDate = r in found sort r.date desc
+  let byLikes = r in found sort r.likes desc
+  let shown = byLikes if order == liked else byDate
+  search query "Search by title"
+  row
+    select difficulty "Difficulty"
+    toggle vegetarian "Vegetarian only"
+    select order "Sort by"
+  text "Recipes found: {count(shown)}" muted
+  grid 3
+    list r in shown -> go RecipePage(r.slug)
+      card
+        image r.picture "{r.title}" wide
+        text r.title heading
+        text "{r.minutes} min" muted
+        badge r.difficulty
+    empty "No recipes match"
+
+page RecipePage(slug: Text) at "/recipes/{slug}"
+  title "{recipe.title}"
+  about "A {recipe.difficulty} recipe, ready in {recipe.minutes} minutes."
+  data recipe: Detail = GET /recipes/{slug}
+  data recipes: [Card] = GET /recipes
+  let similar = r in recipes where r.difficulty == recipe.difficulty and r.id != recipe.id sort r.date desc limit 3
+  image recipe.picture "{recipe.title}" wide
+  text recipe.title title
+  text "By {recipe.cook}, {recipe.date}" muted
+  row
+    text "{recipe.minutes} min"
+    badge recipe.difficulty
+  row
+    list t in recipe.tags
+      badge t
+  button "Like ({recipe.likes})" -> POST /recipes/{recipe.id}/like
+  section "Ingredients"
+    list i in recipe.ingredients
+      text i
+  section "Steps"
+    list s in recipe.steps numbered
+      text s
+  section "More {recipe.difficulty} recipes"
+    grid 3
+      list r in similar -> go RecipePage(r.slug)
+        card
+          image r.picture "{r.title}" wide
+          text r.title heading
+          text "{r.minutes} min" muted
+
+page Techniques at "/techniques"
+  title "Techniques"
+  about "Articles on the skills behind good cooking."
+  let articles = t in techniques sort t.date desc
+  grid 2
+    list t in articles -> go TechniquePage(t.slug)
+      card
+        badge t.level
+        text t.title heading
+        text t.summary muted
+        text t.date as date small
+
+page TechniquePage(slug: Text) at "/techniques/{slug}"
+  title "{technique.title}"
+  about "{technique.summary}"
+  let technique = first(t in techniques where t.slug == slug)
+  text technique.title title
+  text technique.summary muted
+  row
+    badge technique.level
+    text technique.date as date small
+  row
+    contents technique.body
+    markdown technique.body

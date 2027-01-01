@@ -1,0 +1,70 @@
+api GET /tickets
+  allow signedIn
+  return t in tickets where user.role != customer or t.author == user.id sort t.dueAt
+
+api GET /tickets/{id}
+  allow signedIn
+  load ticket: Ticket = id
+  require user.role != customer or ticket.author == user.id else "This is not your ticket"
+  return ticket
+
+api POST /tickets
+  allow signedIn
+  input subject: Text
+  input body: Text max 2000
+  input category: billing | bug | question
+  input priority: low | normal | urgent
+  input invoice: Text?
+  input steps: Text?
+  input reason: Text?
+  load me: Person = user.id
+  let due = now + 4h if priority == urgent else now + 2d
+  add ticket: Ticket = {subject: subject, body: body, category: category, priority: priority, status: open, invoice: invoice, steps: steps, reason: reason, author: me.id, authorName: me.name, authorEmail: me.email, createdAt: now, updatedAt: now, dueAt: due, hours: 0, charge: 0}
+  run unclaimed(ticket)
+  return ticket
+
+api GET /tickets/{id}/replies
+  allow signedIn
+  load ticket: Ticket = id
+  require user.role != customer or ticket.author == user.id else "This is not your ticket"
+  return r in replies where r.ticket == id and (user.role != customer or not r.internal) sort r.createdAt
+
+api POST /tickets/{id}/replies
+  allow signedIn
+  input body: Text max 2000
+  input internal: Bool = false
+  load ticket: Ticket = id
+  load me: Person = user.id
+  require user.role != customer or ticket.author == user.id else "This is not your ticket"
+  let private = internal and user.role != customer
+  add reply: Reply = {ticket: ticket.id, authorName: me.name, body: body, internal: private, createdAt: now}
+  set ticket.status = waiting when user.role != customer and not private
+  set ticket.status = open when user.role == customer
+  set ticket.updatedAt = now
+  return reply
+
+api POST /tickets/{id}/take
+  allow agent, admin
+  load ticket: Ticket = id
+  require ticket.assignee == none else "Someone already has this ticket"
+  set ticket.assignee = user.id
+  return ticket
+
+api POST /tickets/{id}/resolve
+  allow agent, admin
+  load ticket: Ticket = id
+  require ticket.status in [open, waiting] else "This ticket is already resolved"
+  set ticket.status = resolved
+  set ticket.updatedAt = now
+  run followUp(ticket)
+  return ticket
+
+api POST /tickets/{id}/work
+  allow agent, admin
+  input hours: Number min 0.25 max 24
+  input billable: Bool
+  input rate: Money? min 0
+  load ticket: Ticket = id
+  set ticket.hours = ticket.hours + hours
+  set ticket.charge = ticket.charge + hours * rate when billable and rate != none
+  return ticket

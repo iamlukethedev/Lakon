@@ -1,0 +1,9 @@
+api GET /issues
+  allow anyone
+  return issues
+
+api POST /issues/{id}/resolve
+  allow anyone
+  load issue: Issue = id
+  set issue.resolved = true
+  return issue

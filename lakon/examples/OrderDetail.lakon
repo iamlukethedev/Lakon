@@ -1,0 +1,19 @@
+screen OrderDetail(id: Id)
+  title "Order {id}"
+  data order: Order = GET /orders/{id}
+  row spread
+    text order.customer heading
+    badge order.status success if order.status == shipped else danger if order.status == cancelled else warning
+  text order.createdAt as datetime muted
+  text order.notes when order.notes != none
+  section "Items"
+    list i in order.items
+      row spread
+        text "{i.quantity} x {i.name}"
+        text i.quantity * i.price as money
+      empty "No items"
+    row spread
+      text "Total" bold
+      text order.total as money bold
+  button "Ship" when order.status == open -> POST /orders/{id}/ship
+  button "Cancel order" danger when order.status == open -> confirm "Cancel this order?" then POST /orders/{id}/cancel then back

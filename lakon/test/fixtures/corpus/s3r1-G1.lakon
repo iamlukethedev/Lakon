@@ -1,0 +1,87 @@
+# Parking permits
+#
+# Known gaps: Lakon v0.3 cannot remove spaces from text or turn it into capitals.
+# So plates containing spaces are rejected (not stripped), plates keep the case
+# they were typed in (matching ignores case), and spaces typed into the search
+# or check boxes are not ignored. Only spaces, "-" and "." are detected as
+# characters that are not letters or digits.
+
+type Permit
+  id: Id
+  plate: Text
+  holder: Text
+  kind: resident | business | carer
+  validFrom: Date
+  validTo: Date
+  revoked: Bool
+
+type PlateCheck
+  allowed: Bool
+  holder: Text?
+  validTo: Date?
+
+table permits: Permit
+
+api GET /permits
+  allow admin
+  input search: Text?
+  return p in permits where search == none or search == "" or p.plate contains search or p.holder contains search sort p.plate, p.validFrom desc
+
+api POST /permits
+  allow admin
+  input plate: Text min 2 max 8
+  input holder: Text max 80
+  input kind: resident | business | carer
+  input validFrom: Date
+  input validTo: Date
+  require not (plate contains " " or plate contains "-" or plate contains ".") else 400 "Plate must be 2 to 8 letters or digits"
+  require validTo >= validFrom else "End date is before start date"
+  require not any(p in permits where lower(p.plate) == lower(plate) and not p.revoked and p.validTo >= today) else "Plate already has a permit"
+  add permit: Permit = {plate: plate, holder: holder, kind: kind, validFrom: validFrom, validTo: validTo, revoked: false}
+  return permit
+
+api POST /permits/{id}/revoke
+  allow admin
+  load permit: Permit = id
+  require not permit.revoked else "Already revoked"
+  set permit.revoked = true
+  return permit
+
+api GET /permits/check
+  allow staff, admin
+  input plate: Text?
+  let wanted = lower(plate ?? "")
+  let found = first(p in permits where lower(p.plate) == wanted and not p.revoked and p.validFrom <= today and p.validTo >= today sort p.validTo desc)
+  let result = {allowed: found != none, holder: found.holder, validTo: found.validTo}
+  return result
+
+screen Permits
+  title "Permits"
+  state query: Text = ""
+  data rows: [Permit] = GET /permits?search={query}
+  search query "Search plate or holder"
+  list p in rows
+    card
+      row spread
+        text p.plate bold
+        badge p.kind
+      text p.holder
+      text "{p.validFrom} to {p.validTo}" small muted
+      button "Revoke" danger when not p.revoked -> POST /permits/{p.id}/revoke then refresh
+      text "Revoked" danger when p.revoked
+    empty "No permits found"
+  section "Add permit"
+    form "Add" -> POST /permits then refresh
+      field plate: Text "Plate" required min 2 max 8
+      field holder: Text "Holder" required max 80
+      field kind: resident | business | carer "Kind" = resident
+      field validFrom: Date "Valid from" = today required
+      field validTo: Date "Valid to" = today required
+
+screen Check
+  title "Check"
+  state plate: Text = ""
+  data result: PlateCheck = GET /permits/check?plate={plate} when plate != ""
+  search plate "Plate"
+  text "Allowed: {result.holder}, until {result.validTo}" success when result != none and result.allowed
+  text "Not allowed" danger when result != none and not result.allowed

@@ -1,0 +1,86 @@
+# The syntax added after the second trial, for the fuzz to take apart.
+app "Stock"
+  home Board
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+type Item
+  id: Id
+  name: Text
+  price: Money
+  state: open | done
+  owner: Id?
+
+table people: Person
+table items: Item
+
+api GET /items
+  allow signedIn
+  return i in items sort i.name
+
+api GET /stats
+  allow admin
+  let top = first(i in items sort i.price desc)
+  let rows = [{label: "Open", n: count(i in items where i.state == open)}, {label: "Done", n: 0}]
+  return {name: top.name, price: top.price ?? 0, rows: rows, same: count(i in items where i == top), other: any(i in items where i.owner is none), big: max(1, count(items)), title: "Items " + count(items)}
+
+api POST /items/{id}/take
+  allow member
+  let mine = first(i in items where i.owner == user.id)
+  set mine.owner = none when mine != none
+  load item: Item = id
+  let same = first(i in items where i.id == item.id)
+  require same != none else "Gone"
+  set same.owner = user.id
+  return same
+
+api POST /clear
+  allow admin
+  remove i in items where i.state == done and i.price not in [1, 2]
+  for i in items where i.state == open sort i.name
+    require i.price >= 0 else "{i.name} is wrong"
+    set i.state = done
+    run tidy(i) when i.owner != none
+  return count(items)
+
+flow tidy(item: Item)
+  let same = first(i in items where i == item)
+  wait 1h
+  remove same when same != none
+  remove i in items where i.name == item.name
+
+type Row
+  label: Text
+  n: Number
+
+type Stats
+  name: Text?
+  price: Money
+  rows: [Row]
+  same: Number
+  other: Bool
+  big: Number
+  title: Text
+
+screen Board
+  title "Board"
+  data all: [Item] = GET /items
+  data stats: Stats = GET /stats when user.role == admin
+  let top = first(i in all sort i.price)
+  let marks = [{label: "Low", value: top.price}, {label: "All", value: sum(i in all: i.price)}]
+  text top.name ?? "Nothing yet"
+  text "Cheapest " + top.name when top
+  bars b in marks: b.label, b.value
+  bars "Open" count(i in all where i.state == open), "Done" count(i in all where i.state == done)
+  list i in [{state: open}, {state: done}]
+    badge i.state
+  list i in all where i != top
+    row spread
+      text i.name bold
+      button "Take" -> POST /items/{i.id}/take then refresh
+  section "Stats" when user.role == admin
+    bars r in stats.rows: r.label, r.n

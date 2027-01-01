@@ -1,0 +1,19 @@
+screen Dashboard
+  title "Dashboard"
+  data stats: Stats = GET /stats
+  data deliveries: [Delivery] = GET /deliveries?day=today
+  let late = d in deliveries where d.dueAt < now and d.status != delivered sort d.dueAt
+  grid 2
+    stat "Open orders" stats.openOrders
+    stat "Delivered today" stats.deliveredToday
+    stat "Revenue today" stats.revenueToday as money
+    stat "On-time rate" stats.onTimeRate as percent
+  section "Deliveries this week"
+    bars d in stats.week: d.day as date, d.delivered
+  section "Late ({count(late)})"
+    list d in late -> go OrderDetail(d.orderId)
+      row spread
+        text d.customer bold
+        text d.dueAt as time danger
+      text d.driver muted
+      empty "Nothing late"

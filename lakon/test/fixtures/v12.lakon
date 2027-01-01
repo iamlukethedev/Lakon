@@ -1,0 +1,78 @@
+# One row for each item, nested objects from `let`, `unique` of a field and money limits.
+app "A"
+  home Main
+  users people: Person
+  currency EUR
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+
+type Option
+  id: Id
+  name: Text
+  day: Date
+  price: Money min 0.10
+  slot: morning | evening
+
+table options: Option
+
+type OptionView
+  id: Id
+  name: Text
+  day: Date
+  price: Money
+  slot: morning | evening
+  mine: yes | no?
+  count: Number?
+  note: Text?
+
+type Detail
+  title: Text
+  options: [OptionView]
+
+type NewAnswer
+  optionId: Id
+  day: Date
+  slot: morning | evening
+  value: yes | no
+  price: Money min 0.10
+  count: Number? whole min 0
+  note: Text?
+  sure: Bool
+  when: Date?
+
+api GET /detail
+  allow signedIn
+  let views = o in options sort o.day: {id: o.id, name: o.name, day: o.day, price: o.price, slot: o.slot, mine: none, count: none, note: none}
+  return {title: "T", options: views} as Detail
+
+api GET /days
+  allow signedIn
+  return {days: unique(o.day in options where o.price > 1)}
+
+api POST /answers
+  allow signedIn
+  input answers: [NewAnswer] max 20
+  input title: Text
+  return {n: count(answers), title: title}
+
+screen Main
+  data detail: Detail = GET /detail
+  state chosen: morning | evening = morning
+  form "Save" -> POST /answers then toast "Saved {count(answers)}"
+    field title: Text "Title" = detail.title
+    rows answers from o in detail.options where o.slot == chosen: "{o.name} {o.day as iso}"
+      field optionId: Id = o.id
+      field day: Date = o.day
+      field slot: morning | evening = o.slot
+      field value: yes | no "Answer" = o.mine
+      field price: Money "Price" = o.price
+      field count: Number? "Count" = o.count
+      field note: Text? "Note" = o.note
+      field sure: Bool "Sure"
+      field when: Date? "When"
+  select chosen "Slot"

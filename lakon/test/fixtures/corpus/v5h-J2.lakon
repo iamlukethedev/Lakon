@@ -1,0 +1,129 @@
+# Equipment loans: kit, loans and their lines
+
+type Kit
+  id: Id
+  name: Text max 60
+  total: Number whole min 1 max 100
+  lateFee: Money min 0 max 20
+
+type KitStock
+  id: Id
+  name: Text
+  total: Number
+  free: Number
+
+type Loan
+  id: Id
+  personId: Id
+  dueOn: Date
+  createdAt: DateTime
+
+type Line
+  id: Id
+  loan: Id
+  kit: Id
+  quantity: Number whole
+  out: Number whole
+  fee: Money
+
+type Pick
+  kitId: Id
+  quantity: Number whole min 1 max 10
+
+type LoanLineView
+  kitId: Id
+  name: Text?
+  quantity: Number
+  out: Number
+  fee: Money
+
+type LoanView
+  id: Id
+  personId: Id
+  dueOn: Date
+  state: returned | overdue | open
+  fees: Money
+  lines: [LoanLineView]
+
+table kits: Kit
+table loans: Loan
+table loanLines: Line
+
+api GET /kit
+  allow member, keeper
+  return k in kits sort k.name: {id: k.id, name: k.name, total: k.total, free: k.total - sum(l in loanLines where l.kit == k.id: l.out)}
+
+api POST /kit
+  allow keeper
+  input name: Text max 60
+  input total: Number whole min 1 max 100
+  input lateFee: Money min 0 max 20
+  require count(k in kits where lower(k.name) == lower(name)) == 0 else "Name already used"
+  add kit: Kit = {name: name, total: total, lateFee: lateFee}
+  return kit
+
+api POST /loans
+  allow member
+  input dueOn: Date
+  input lines: [Pick] min 1 max 5
+  require count(unique(p in lines: p.kitId)) == count(lines) else 400 "Each kit can be listed once"
+  require count(p in lines where count(k in kits where k.id == p.kitId) == 0) == 0 else 404 "Kit not found"
+  require dueOn >= today else "Date has passed"
+  let short = p in lines where p.quantity > sum(k in kits where k.id == p.kitId: k.total) - sum(l in loanLines where l.kit == p.kitId: l.out)
+  let shortKit = first(k in kits where k.id == first(short).kitId)
+  require count(short) == 0 else "Not enough {shortKit.name}"
+  add loan: Loan = {personId: user.id, dueOn: dueOn, createdAt: now}
+  for p in lines
+    add loanLine: Line = {loan: loan.id, kit: p.kitId, quantity: p.quantity, out: p.quantity, fee: 0}
+  return {id: loan.id, personId: loan.personId, dueOn: loan.dueOn, state: returned if sum(l in loanLines where l.loan == loan.id: l.out) == 0 else overdue if loan.dueOn < today else open, fees: sum(l in loanLines where l.loan == loan.id: l.fee), lines: (l in loanLines where l.loan == loan.id: {kitId: l.kit, name: first(k in kits where k.id == l.kit: k.name), quantity: l.quantity, out: l.out, fee: l.fee})}
+
+api POST /loans/{id}/return
+  allow keeper
+  load loan: Loan = id
+  input lines: [Pick] min 1 max 5
+  require count(p in lines where count(k in kits where k.id == p.kitId) == 0) == 0 else 404 "Kit not found"
+  require sum(l in loanLines where l.loan == loan.id: l.out) > 0 else "Nothing to return"
+  require count(p in lines where p.quantity > sum(l in loanLines where l.loan == loan.id and l.kit == p.kitId: l.out)) == 0 else "Too many returned"
+  for p in lines
+    for l in loanLines where l.loan == loan.id and l.kit == p.kitId
+      set l.out = l.out - p.quantity
+      set l.fee = l.fee + p.quantity * sum(k in kits where k.id == p.kitId: k.lateFee) * max(0, days(loan.dueOn, today))
+  return {id: loan.id, personId: loan.personId, dueOn: loan.dueOn, state: returned if sum(l in loanLines where l.loan == loan.id: l.out) == 0 else overdue if loan.dueOn < today else open, fees: sum(l in loanLines where l.loan == loan.id: l.fee), lines: (l in loanLines where l.loan == loan.id: {kitId: l.kit, name: first(k in kits where k.id == l.kit: k.name), quantity: l.quantity, out: l.out, fee: l.fee})}
+
+api GET /loans
+  allow member, keeper
+  return l in loans where user.role == keeper or l.personId == user.id sort l.dueOn, l.createdAt: {id: l.id, personId: l.personId, dueOn: l.dueOn, state: returned if sum(x in loanLines where x.loan == l.id: x.out) == 0 else overdue if l.dueOn < today else open, fees: sum(x in loanLines where x.loan == l.id: x.fee), lines: (x in loanLines where x.loan == l.id: {kitId: x.kit, name: first(k in kits where k.id == x.kit: k.name), quantity: x.quantity, out: x.out, fee: x.fee})}
+
+screen Kit
+  title "Kit"
+  data stock: [KitStock] = GET /kit
+  list k in stock
+    row spread
+      text k.name bold
+      text "{k.free} of {k.total} free"
+    empty "No kit"
+  form "Borrow" -> POST /loans {dueOn: dueOn, lines: (p in picks where p.quantity != none and p.quantity > 0: {kitId: p.kitId, quantity: p.quantity})} then toast "Borrowed" when user.role == member
+    field dueOn: Date "Due back" = today required min today
+    rows picks from k in stock: "{k.name}"
+      field kitId: Id = k.id
+      field quantity: Number? "Quantity" whole min 0 max 10
+  form "Add kit" -> POST /kit then toast "Kit added" when user.role == keeper
+    field name: Text "Name" required max 60
+    field total: Number "Total" whole required min 1 max 100
+    field lateFee: Money "Late fee per unit per day" = 0 required min 0 max 20
+
+screen Loans
+  title "Loans"
+  data loans: [LoanView] = GET /loans
+  list l in loans
+    row spread
+      text "Due {l.dueOn as date}" bold
+      badge l.state as word
+    text "Fees: {l.fees as money}"
+    list ll in l.lines
+      text "{ll.name}: {ll.out} of {ll.quantity} out"
+    form "Return" -> POST /loans/{l.id}/return {lines: (p in picks where p.quantity != none and p.quantity > 0: {kitId: p.kitId, quantity: p.quantity})} then toast "Returned" when user.role == keeper and l.state != returned
+      rows picks from ll in (l.lines where ll.out > 0): "{ll.name}"
+        field kitId: Id = ll.kitId
+        field quantity: Number? "Quantity" whole min 0 max 99
+  empty "No loans"

@@ -1,0 +1,185 @@
+type Member
+  id: Id
+  personId: Text
+  name: Text max 80
+  email: Email
+  fee: Money min 1 max 500
+  startOn: Date
+  createdAt: DateTime
+
+type Charge
+  id: Id
+  member: Id
+  dueOn: Date
+  amount: Money
+
+type Payment
+  id: Id
+  member: Id
+  amount: Money min 0.01 max 10000
+  paidOn: Date
+  createdAt: DateTime
+
+type MemberSummary
+  id: Id
+  personId: Text
+  name: Text
+  email: Email
+  fee: Money
+  startOn: Date
+  balance: Money
+
+type ChargeDetail
+  id: Id
+  member: Id
+  dueOn: Date
+  amount: Money
+  paid: Money
+  state: paid | part | unpaid
+
+type PaymentDetail
+  id: Id
+  member: Id
+  amount: Money
+  paidOn: Date
+
+type MemberAccount
+  id: Id
+  personId: Text
+  name: Text
+  email: Email
+  fee: Money
+  startOn: Date
+  balance: Money
+  charges: [ChargeDetail]
+  payments: [PaymentDetail]
+
+type OwnAccount
+  id: Id?
+  personId: Text?
+  name: Text?
+  email: Email?
+  fee: Money?
+  startOn: Date?
+  balance: Money?
+  charges: [ChargeDetail]?
+  payments: [PaymentDetail]?
+
+table members: Member
+table charges: Charge
+table payments: Payment
+
+api POST /members
+  allow treasurer
+  input personId: Text
+  input name: Text max 80
+  input email: Email
+  input fee: Money min 1 max 500
+  input startOn: Date
+  require startOn >= today - 92d else "Start is too long ago"
+  require not any(m in members where m.personId == personId) else "Already a member"
+  add m: Member = {personId: personId, name: name, email: email, fee: fee, startOn: startOn, createdAt: now}
+  return {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: 0} as MemberSummary
+
+api POST /members/{id}/payments
+  allow treasurer
+  load m: Member = id
+  input amount: Money min 0.01 max 10000
+  input paidOn: Date
+  require paidOn <= today else "Date is in the future"
+  let balance = sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)
+  require amount <= balance else "More than is owed"
+  add payment: Payment = {member: m.id, amount: amount, paidOn: paidOn, createdAt: now}
+  return payment as PaymentDetail
+
+api GET /members
+  allow treasurer
+  return m in members sort m.name, m.createdAt: {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)} as MemberSummary
+
+api GET /members/{id}
+  allow treasurer
+  load m: Member = id
+  let memberCharges = c in charges where c.member == m.id sort c.dueOn
+  let memberPayments = p in payments where p.member == m.id sort p.paidOn desc, p.createdAt desc
+  let totalPaid = sum(p in memberPayments: p.amount)
+  let balance = sum(c in memberCharges: c.amount) - totalPaid
+  let covered = c in memberCharges: {id: c.id, member: c.member, dueOn: c.dueOn, amount: c.amount, paid: min(c.amount, max(0, totalPaid - sum(earlier in memberCharges where earlier.dueOn < c.dueOn: earlier.amount)))}
+  let chargeDetails = c in covered: {id: c.id, member: c.member, dueOn: c.dueOn, amount: c.amount, paid: c.paid, state: paid if c.paid == c.amount else part if c.paid > 0 else unpaid}
+  let paymentDetails = p in memberPayments: {id: p.id, member: p.member, amount: p.amount, paidOn: p.paidOn}
+  return {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: balance, charges: chargeDetails, payments: paymentDetails} as MemberAccount
+
+api GET /account
+  allow member
+  let m = first(item in members where item.personId == "{user.id}")
+  return {} when m == none
+  let memberCharges = c in charges where c.member == m.id sort c.dueOn
+  let memberPayments = p in payments where p.member == m.id sort p.paidOn desc, p.createdAt desc
+  let totalPaid = sum(p in memberPayments: p.amount)
+  let balance = sum(c in memberCharges: c.amount) - totalPaid
+  let covered = c in memberCharges: {id: c.id, member: c.member, dueOn: c.dueOn, amount: c.amount, paid: min(c.amount, max(0, totalPaid - sum(earlier in memberCharges where earlier.dueOn < c.dueOn: earlier.amount)))}
+  let chargeDetails = c in covered: {id: c.id, member: c.member, dueOn: c.dueOn, amount: c.amount, paid: c.paid, state: paid if c.paid == c.amount else part if c.paid > 0 else unpaid}
+  let paymentDetails = p in memberPayments: {id: p.id, member: p.member, amount: p.amount, paidOn: p.paidOn}
+  return {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: balance, charges: chargeDetails, payments: paymentDetails} as OwnAccount
+
+flow membershipFees every 1d
+  let runDate = today
+  for m in members where m.startOn <= runDate
+    let months = (year(runDate) - year(m.startOn)) * 12 + month(runDate) - month(m.startOn)
+    let dates = n in range(0, months): m.startOn + (n * 1mo)
+    let missing = due in dates where due <= runDate and not any(c in charges where c.member == m.id and c.dueOn == due)
+    for due in missing
+      add charge: Charge = {member: m.id, dueOn: due, amount: m.fee}
+    let balance = sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)
+    send email to m.email "You owe {balance as money}" "Your membership balance is {balance as money}." when count(missing) > 0
+
+screen Members
+  title "Members"
+  data directory: [MemberSummary] = GET /members
+  list m in directory -> go Account(m.id)
+    card
+      text m.name heading
+      text "Balance: {m.balance as money}"
+    empty "No members"
+  section "Add member"
+    form "Add member" -> POST /members then toast "Member added"
+      field personId: Text "Person ID" required
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field fee: Money "Monthly fee" required min 1 max 500
+      field startOn: Date "Start date" = today required
+
+screen Account(id: Id?)
+  title "Account"
+  data own: OwnAccount = GET /account when user.role == member
+  data selected: MemberAccount = GET /members/{id} when user.role == treasurer and id != none
+  let accountName = selected.name if user.role == treasurer else own.name
+  let balance = selected.balance if user.role == treasurer else own.balance
+  let accountCharges = selected.charges if user.role == treasurer else own.charges
+  let accountPayments = selected.payments if user.role == treasurer else own.payments
+  let hasAccount = (user.role == member and own.id != none) or (user.role == treasurer and selected.id != none)
+  text "No membership" muted when user.role == member and own.id == none
+  button "Choose a member" -> go Members when user.role == treasurer and id == none
+  column when hasAccount
+    card
+      text accountName heading
+      text "Balance: {balance as money}" title
+    section "Charges" when accountCharges != none
+      list c in accountCharges
+        card
+          row spread
+            text "{c.dueOn as date}" bold
+            text "{c.amount as money}"
+          row spread
+            badge c.state success if c.state == paid else warning if c.state == part else danger
+            text "Paid: {c.paid as money}" small muted
+        empty "No charges"
+    section "Payments" when accountPayments != none
+      list p in accountPayments
+        row spread
+          text "{p.paidOn as date}"
+          text "{p.amount as money}" bold
+        empty "No payments"
+    section "Record payment" when user.role == treasurer and id != none
+      form "Record payment" -> POST /members/{id}/payments then toast "Payment recorded"
+        field amount: Money "Amount" required min 0.01 max 10000
+        field paidOn: Date "Payment date" = today required

@@ -1,0 +1,15 @@
+app "Workplace"
+  tabs Home, Policies
+  users people: Person
+
+type Person
+  id: Id
+  name: Text
+  email: Email
+  role: admin | manager | agent | staff | member
+
+table people: Person
+
+screen Home
+  title "Home"
+  text "Home"

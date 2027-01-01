@@ -1,0 +1,39 @@
+site "Tally"
+  theme "#176655" soft light
+  menu Home, Guide
+  footer "Tally · Personal spending in Australian dollars"
+
+page Home at "/"
+  title "Home"
+  about "Plan renewals, log expenses and see what is left each month."
+  hero "Know what’s left." "See your monthly spending and upcoming renewals together."
+    badge "Tally • Personal finance"
+    button "Open Tally" -> open "/app"
+    button "How it works" -> go Guide
+  section "A month at a glance" "Example · July"
+    stat "Remaining" "A$840"
+    text "A$1,560 spent of A$2,400"
+    progress 1560, 2400
+  grid 3
+    card
+      icon calendar
+      text "Plan ahead" heading
+      text "Track monthly and yearly subscriptions. Choose an email reminder three days before renewal."
+    card
+      icon camera
+      text "Keep the receipt" heading
+      text "Save a photo with a purchase so you can find it in your history."
+    card
+      icon chart
+      text "See the pattern" heading
+      text "Compare six months of spending and see where this month’s money went."
+
+page Guide at "/guide"
+  title "Guide"
+  about "How to get started with Tally."
+  section "Your first month"
+    text "Create an account with your email, then enter the code sent to you. Set a monthly limit in Account."
+    text "Add each subscription in Plans. Mark a renewal paid on or after its due date. This logs the payment and advances the renewal. Tally never charges you."
+    text "Use Expenses for other purchases. Deleting an expense leaves the renewal date unchanged. Stopping tracking does not cancel a service."
+    text "Annual plan cost projects twelve monthly payments or one yearly payment at today’s prices. Only logged expenses reduce your budget."
+    button "Open Tally" -> open "/app"

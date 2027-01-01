@@ -1,0 +1,131 @@
+# Expense claims
+
+type Claim
+  id: Id
+  ownerId: Id
+  email: Email
+  title: Text max 80
+  status: draft | submitted | approved | rejected
+  reason: Text? max 200
+  createdAt: DateTime
+
+type Item
+  id: Id
+  claim: Id
+  spentOn: Date
+  category: travel | meals | mileage | other
+  amount: Money
+  miles: Number? whole
+  createdAt: DateTime
+
+type NewLine
+  spentOn: Date
+  category: travel | meals | mileage | other
+  amount: Money? min 0.01 max 5000
+  miles: Number? whole min 1 max 1000
+
+type ClaimRow
+  id: Id
+  title: Text
+  status: draft | submitted | approved | rejected
+  payable: Money
+
+type ClaimDetail
+  id: Id
+  title: Text
+  status: draft | submitted | approved | rejected
+  reason: Text?
+  claimed: Money
+  payable: Money
+  items: [Item]
+
+table claims: Claim
+table items: Item
+
+api POST /claims
+  allow employee
+  input title: Text max 80
+  input email: Email
+  input lines: [NewLine] min 1 max 30
+  require count(l in lines where l.category == mileage and l.miles == none) == 0 else 400 "Miles are required"
+  require count(l in lines where l.category != mileage and l.amount == none) == 0 else 400 "Amount is required"
+  require count(l in lines where l.spentOn > today) == 0 else "Date is in the future"
+  require count(l in lines where l.spentOn < today - 90d) == 0 else "Too old to claim"
+  add claim: Claim = {ownerId: user.id, email: email, title: title, status: draft, reason: none, createdAt: now}
+  for l in lines
+    add line: Item = {claim: claim.id, spentOn: l.spentOn, category: l.category, amount: ((l.miles ?? 0) * 0.45) if l.category == mileage else l.amount, miles: l.miles, createdAt: now}
+  let claimed = sum(i in items where i.claim == claim.id: i.amount)
+  let payable = sum(i in items where i.claim == claim.id and i.category != meals: i.amount) + sum(d in unique(i in items where i.claim == claim.id and i.category == meals: i.spentOn): min(25, sum(m in items where m.claim == claim.id and m.category == meals and m.spentOn == d: m.amount)))
+  return {id: claim.id, claimed: claimed, payable: payable}
+
+api GET /claims
+  allow employee, approver
+  input status: draft | submitted | approved | rejected?
+  return (c in claims where ((user.role == employee and c.ownerId == user.id) or (user.role == approver and c.status != draft)) and (status == none or c.status == status) sort c.createdAt desc: {id: c.id, title: c.title, status: c.status, payable: sum(i in items where i.claim == c.id and i.category != meals: i.amount) + sum(d in unique(i in items where i.claim == c.id and i.category == meals: i.spentOn): min(25, sum(m in items where m.claim == c.id and m.category == meals and m.spentOn == d: m.amount)))}) as ClaimRow
+
+api GET /claims/{id}
+  allow employee, approver
+  load c: Claim = id
+  require (user.role == employee and c.ownerId == user.id) or (user.role == approver and c.status != draft) else 404 "Claim not found"
+  let payable = sum(i in items where i.claim == c.id and i.category != meals: i.amount) + sum(d in unique(i in items where i.claim == c.id and i.category == meals: i.spentOn): min(25, sum(m in items where m.claim == c.id and m.category == meals and m.spentOn == d: m.amount)))
+  return {id: c.id, title: c.title, status: c.status, reason: c.reason, claimed: sum(i in items where i.claim == c.id: i.amount), payable: payable, items: [i in items where i.claim == c.id sort i.spentOn, i.createdAt]}
+
+api POST /claims/{id}/submit
+  allow employee
+  load c: Claim = id
+  require c.ownerId == user.id else 404 "Claim not found"
+  require c.status == draft else "Not a draft"
+  set c.status = submitted
+
+api POST /claims/{id}/decide
+  allow approver
+  input approve: Bool
+  input reason: Text? max 200
+  load c: Claim = id
+  require c.status != draft else 404 "Claim not found"
+  require approve or reason != none else 400 "Reason is required"
+  require c.status == submitted else "Not submitted"
+  set c.status = approved if approve else rejected
+  set c.reason = reason when not approve
+  run tellClaimant(c)
+
+flow tellClaimant(claim: Claim)
+  send email to claim.email "{claim.title}: {claim.status as iso}" "Your claim is now {claim.status as iso}. {claim.reason}"
+
+screen Claims
+  title "Claims"
+  state status: draft | submitted | approved | rejected? = none
+  data claims: [ClaimRow] = GET /claims?status={status}
+  select status "Status"
+  list c in claims -> go Claim(c.id)
+    row spread
+      text c.title bold
+      badge c.status
+      text c.payable as money
+    empty "No claims"
+  section "New claim" when user.role == employee
+    form "Save claim" -> POST /claims then toast "Claim saved"
+      field title: Text "Title" required
+      field email: Email "Email"
+      rows lines "Item"
+        field spentOn: Date "Date"
+        field category: travel | meals | mileage | other "Category" = travel
+        field amount: Money? "Amount"
+        field miles: Number? "Miles"
+
+screen Claim(id: Id)
+  title "Claim"
+  data c: ClaimDetail = GET /claims/{id}
+  text c.title heading
+  badge c.status
+  list i in c.items
+    text "{i.spentOn as date} {i.category} {i.amount as money}"
+    empty "No items"
+  text "Claimed: {c.claimed as money}"
+  text "Payable: {c.payable as money}"
+  text "Rejected: {c.reason}" danger when c.status == rejected
+  button "Submit" -> POST /claims/{id}/submit when user.role == employee and c.status == draft
+  button "Approve" -> POST /claims/{id}/decide {approve: true} when user.role == approver and c.status == submitted
+  section "Reject" when user.role == approver and c.status == submitted
+    form "Reject" -> POST /claims/{id}/decide {approve: false, reason: reason}
+      field reason: Text "Reason" required max 200

@@ -1,0 +1,82 @@
+# Rows, rules on type fields, narrowing by `==`, `as iso`, `length`, unbracketed lists and `disabled` alone.
+app "A"
+  home Main
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+
+type NewProduct
+  name: Text max 60
+  price: Money min 0.10
+  stock: Number? whole min 0
+  size: small | large
+
+type Swap
+  status: offered | taken
+  by: Text
+
+type Duty
+  id: Id
+  day: Date
+  title: Text max 40
+  swap: Swap?
+
+table duties: Duty
+
+type Line
+  name: Text
+  price: Money
+
+api GET /duties
+  allow signedIn
+  return d in duties sort d.day
+
+api POST /duties
+  allow signedIn
+  input title: Text
+  input day: Date
+  add duty: Duty = {title: title, day: day}
+  return duty
+
+api POST /take/{id}
+  allow signedIn
+  load duty: Duty = id
+  require duty.swap.status == offered else "Nothing to take"
+  return {by: duty.swap.by, label: "{duty.day as iso} {length(duty.title)}"}
+
+api POST /rounds
+  allow signedIn
+  input title: Text max 40
+  input products: [NewProduct] min 1 max 5
+  run tell(title)
+  return p in products: {name: p.name, price: p.price} as Line
+
+flow tell(title: Text)
+  POST "https://example.com/hook" {names: d in duties where d.title == title: d.title, count: count(duties)}
+
+screen Main
+  data duties: [Duty] = GET /duties
+  state more: Bool = false
+  list d in duties
+    text "{d.day as iso} {length(d.title)}"
+    row
+      text d.title
+      button "Take" when d.swap.status == offered -> POST /take/{d.swap.by}
+    button "Full" disabled when d.swap != none
+    empty "None"
+  form "Add" -> POST /duties then toast "Added"
+    field title: Text "Title"
+    field day: Date "Day"
+  form "Save" -> POST /rounds then toast "Saved {count(products)}"
+    field title: Text "Round"
+    rows products "Product" min 2 max 5
+      field name: Text "Name"
+      field price: Money "Price" = 1
+      field stock: Number? "Stock"
+      field size: small | large "Size" = small
+  toggle more "More"

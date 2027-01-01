@@ -1,0 +1,108 @@
+type Dish
+  id: Id
+  name: Text
+  price: Money
+  available: Bool
+
+type Order
+  id: Id
+  person: Id
+  personName: Text
+  dish: Id
+  portions: Number
+  day: Date
+
+type MyOrder
+  dish: Text?
+  portions: Number
+
+type MenuPage
+  dishes: [Dish]
+  mine: MyOrder?
+
+type KitchenLine
+  dish: Text
+  portions: Number
+  names: [Text]
+
+type KitchenPage
+  lines: [KitchenLine]
+  total: Money
+
+table dishes: Dish
+table orders: Order
+
+api GET /dishes
+  allow signedIn
+  let mine = first(o in orders where o.person == user.id and o.day == today)
+  return {dishes: d in dishes sort d.name, mine: {dish: first(d in dishes where d.id == mine.dish).name, portions: mine.portions} if mine != none else none}
+
+api POST /dishes
+  allow admin
+  input name: Text max 60
+  input price: Money min 0.50 max 20
+  require name != "" else 400 "Name is required"
+  add dish: Dish = {name: name, price: price, available: true}
+  return dish
+
+api POST /dishes/{id}/toggle
+  allow admin
+  load dish: Dish = id
+  set dish.available = not dish.available
+  return dish
+
+api POST /orders
+  allow signedIn
+  input dish: Id
+  input portions: Number min 1 max 3
+  load d: Dish = dish
+  require hour(now) * 60 + minute(now) < 630 else "Orders close at 10:30"
+  require d.available else "Dish is not available"
+  require not any(o in orders where o.person == user.id and o.day == today) else "You already ordered today"
+  add order: Order = {person: user.id, personName: user.name, dish: dish, portions: portions, day: today}
+  return order
+
+api DELETE /orders/today
+  allow signedIn
+  let mine = first(o in orders where o.person == user.id and o.day == today)
+  require mine != none else "Nothing to cancel"
+  require hour(now) * 60 + minute(now) < 630 else "Orders close at 10:30"
+  remove mine
+
+api GET /orders/today
+  allow staff
+  let todays = o in orders where o.day == today
+  let lines = d in dishes where count(o in todays where o.dish == d.id) > 0 sort sum(o in todays where o.dish == d.id: o.portions) desc, d.name: {dish: d.name, portions: sum(o in todays where o.dish == d.id: o.portions), names: (o in todays where o.dish == d.id sort o.personName: o.personName)}
+  return {lines: lines, total: sum(d in dishes: d.price * sum(o in todays where o.dish == d.id: o.portions))}
+
+screen Menu
+  title "Menu"
+  data menu: MenuPage = GET /dishes
+  state portions: Number = 1
+  text "Your order: {menu.mine.dish} x{menu.mine.portions}" bold when menu.mine != none
+  button "Cancel order" -> DELETE /orders/today then refresh danger when menu.mine != none
+  row
+    text "Portions"
+    button "1" -> set portions = 1
+    button "2" -> set portions = 2
+    button "3" -> set portions = 3
+  text "Portions: {portions}" muted when menu.mine == none
+  list d in menu.dishes
+    row spread
+      text d.name bold
+      text d.price as money
+      badge "Sold out" danger when d.available == false
+      button "Order" -> POST /orders {dish: d.id, portions: portions} then refresh when d.available and menu.mine == none
+    empty "No dishes"
+
+screen Kitchen
+  title "Kitchen"
+  data kitchen: KitchenPage = GET /orders/today
+  stat "Total" kitchen.total as money
+  list l in kitchen.lines
+    row spread
+      text l.dish bold
+      text "x{l.portions}"
+    list n in l.names
+      text n muted
+    empty "No orders today"

@@ -1,0 +1,8 @@
+screen NewOrder
+  title "New order"
+  form "Create order" -> POST /orders then toast "Order created" then back
+    field customer: Text "Customer"
+    field email: Email "Email"
+    field deliveryDate: Date "Delivery date"
+    field priority: standard | express "Priority" = standard
+    field notes: Text? "Notes" lines 4

@@ -1,0 +1,17 @@
+screen Bulk
+  title "Bulk"
+  data orders: [Order] = GET /orders
+  state picked: Text? = none
+  let chosen = o in orders where o.id == picked
+  text "Pick an order" muted when picked == none
+  list o in orders -> set picked = o.id
+    row spread
+      text o.customer bold if o.id == picked else muted
+      text o.total as money
+  button "Ship" when picked != none -> POST /orders/{picked}/ship then set picked = none then refresh
+  button "Open" when picked != none -> go Detail(picked)
+
+screen Detail(id: Id)
+  title "Detail"
+  data order: Order = GET /orders/{id}
+  text order.customer

@@ -1,0 +1,57 @@
+app "Pocket ledger"
+  users people: Person
+  home Ledger
+  currency AUD
+  theme "#13695A"
+
+type Person
+  id: Id
+  username: Text
+  password: Password
+
+type Expense
+  id: Id
+  owner: Id
+  label: Text max 60
+  amount: Money min 0.01
+  day: Date
+
+table expenses: Expense
+
+api GET /ledger
+  allow signedIn
+  let mine = e in expenses where e.owner == user.id sort e.day desc
+  return {total: sum(e in mine: e.amount), entries: mine}
+
+api POST /expenses
+  allow signedIn
+  input label: Text max 60
+  input amount: Money min 0.01
+  input day: Date
+  require day <= today else "Use a date up to today"
+  add entry: Expense = {owner: user.id, label: label, amount: amount, day: day}
+  return entry
+
+api DELETE /expenses/{id}
+  allow signedIn
+  load entry: Expense = id
+  require entry.owner == user.id else 404
+  remove entry
+  return {}
+
+screen Ledger
+  data ledger = GET /ledger
+  stat "Total spent" ledger.total as money
+  form "Record expense" -> POST /expenses
+    field label: Text "What did you buy?" required
+    field amount: Money "Amount" required
+    field day: Date "Paid on" = today max today
+  list e in ledger.entries
+    card
+      row spread
+        text e.label bold
+        text e.amount as money
+      text e.day as date muted
+      button "Delete" quiet danger -> confirm "Delete this expense?" then DELETE /expenses/{e.id}
+    empty "No expenses yet"
+  button "Sign out" quiet -> signOut

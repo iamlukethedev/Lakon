@@ -1,0 +1,3 @@
+app "Help desk"
+  tabs Tickets icon inbox, NewTicket icon plus, Account icon user
+  users people: Person

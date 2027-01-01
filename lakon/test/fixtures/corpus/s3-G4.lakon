@@ -1,0 +1,111 @@
+type Applicant
+  id: Id
+  name: Text
+  email: Email
+  joinedAt: DateTime
+  status: waiting | offered | allocated | withdrawn
+  plot: Text?
+  offerEnds: Date?
+
+type QueueEntry
+  id: Id
+  name: Text
+  email: Email
+  joinedAt: DateTime
+  status: waiting | offered | allocated | withdrawn
+  plot: Text?
+  offerEnds: Date?
+  position: Number?
+
+table applicants: Applicant
+
+api POST /applicants
+  allow anyone
+  input name: Text max 80
+  input email: Email
+  require name != "" else 400 "Name is required"
+  require email != "" else 400 "Email is required"
+  require not any(a in applicants where a.email == email and a.status in [waiting, offered]) else "Already on the list"
+  add applicant: Applicant = {name: name, email: email, joinedAt: now, status: waiting}
+  run welcome(applicant)
+  return applicant
+
+api GET /applicants
+  allow admin
+  return a in applicants where a.status in [waiting, offered] sort a.joinedAt: {id: a.id, name: a.name, email: a.email, joinedAt: a.joinedAt, status: a.status, plot: a.plot, offerEnds: a.offerEnds, position: count(w in applicants where w.status == waiting and w.joinedAt <= a.joinedAt) if a.status == waiting else none}
+
+api POST /offers
+  allow admin
+  input plot: Text max 10
+  require plot != "" else 400 "Plot is required"
+  require not any(a in applicants where a.plot == plot and a.status in [offered, allocated]) else "Plot is already taken"
+  let next = first(a in applicants where a.status == waiting sort a.joinedAt)
+  require next != none else "Nobody is waiting"
+  set next.status = offered
+  set next.plot = plot
+  set next.offerEnds = today + 7d
+  run offerMade(next)
+  return next
+
+api POST /applicants/{id}/accept
+  allow admin
+  load applicant: Applicant = id
+  require applicant.status == offered else "No open offer"
+  set applicant.status = allocated
+  return applicant
+
+api POST /applicants/{id}/decline
+  allow admin
+  load applicant: Applicant = id
+  require applicant.status == offered else "No open offer"
+  set applicant.status = waiting
+  set applicant.joinedAt = now
+  set applicant.plot = none
+  set applicant.offerEnds = none
+  return applicant
+
+api POST /applicants/{id}/withdraw
+  allow admin
+  load applicant: Applicant = id
+  require applicant.status not in [allocated, withdrawn] else "Already closed"
+  set applicant.status = withdrawn
+  set applicant.plot = none
+  set applicant.offerEnds = none
+  return applicant
+
+flow welcome(applicant: Applicant)
+  send email to applicant.email "You are on the waiting list" "Hello {applicant.name}, you are on the allotment waiting list."
+
+flow offerMade(applicant: Applicant)
+  send email to applicant.email "Plot {applicant.plot} is yours if you want it" "Hello {applicant.name}, plot {applicant.plot} is offered to you until {applicant.offerEnds}."
+
+flow expireOffers every 1d
+  for a in applicants where a.status == offered and a.offerEnds != none and a.offerEnds < today
+    set a.status = waiting
+    set a.joinedAt = now
+    set a.plot = none
+    set a.offerEnds = none
+    send email to a.email "Your plot offer has expired" "Hello {a.name}, your plot offer has expired. You are back on the waiting list."
+
+screen Join
+  title "Join"
+  form "Join" -> POST /applicants then toast "You are on the list"
+    field name: Text "Name" required max 80
+    field email: Email "Email" required
+
+screen WaitingList
+  title "Waiting list"
+  data entries: [QueueEntry] = GET /applicants
+  card
+    form "Offer plot" -> POST /offers then refresh
+      field plot: Text "Plot" required max 10
+  list e in entries
+    card
+      text e.name bold
+      text e.position when e.status == waiting
+      text "Offered {e.plot} until {e.offerEnds}" when e.status == offered
+      row
+        button "Accept" -> POST /applicants/{e.id}/accept then refresh when e.status == offered
+        button "Decline" -> POST /applicants/{e.id}/decline then refresh when e.status == offered
+        button "Withdraw" danger -> POST /applicants/{e.id}/withdraw then refresh
+    empty "The list is empty"

@@ -1,0 +1,128 @@
+type QuoteRecord
+  id: Id
+  ownerId: Id
+  customer: Text max 80
+  validUntil: Date
+  discount: Number min 0 max 50 whole
+  status: draft | sent | accepted | expired
+  subtotal: Money
+  discountAmount: Money
+  total: Money
+  createdAt: DateTime
+
+type Line
+  id: Id
+  quote: Id
+  description: Text max 80
+  quantity: Number min 1 max 999 whole
+  unitPrice: Money
+  position: Number
+
+type NewLine
+  description: Text max 80
+  quantity: Number min 1 max 999 whole
+  unitPrice: Number min 0.01 max 10000
+
+type QuoteDetail
+  id: Id
+  ownerId: Id
+  customer: Text
+  validUntil: Date
+  discount: Number
+  status: draft | sent | accepted | expired
+  subtotal: Money
+  discountAmount: Money
+  total: Money
+  createdAt: DateTime
+  lines: [Line]
+
+table quotes: QuoteRecord
+table quoteLines: Line
+
+api POST /quotes
+  allow seller, manager
+  input customer: Text max 80
+  input validUntil: Date
+  input discount: Number = 0 min 0 max 50 whole
+  input lines: [NewLine] min 1 max 20
+  require count(l in lines where round(l.unitPrice, 2) != l.unitPrice) == 0 else 400 "Unit price must be in whole pence"
+  require validUntil >= today else "Date has passed"
+  require user.role == manager or discount <= 10 else "Discount needs a manager"
+  let pence = round(sum(l in lines: l.quantity * l.unitPrice) * 100)
+  let offPence = floor((pence * discount + 50) / 100)
+  add quote: QuoteRecord = {ownerId: user.id, customer: customer, validUntil: validUntil, discount: discount, status: draft, subtotal: pence / 100, discountAmount: offPence / 100, total: (pence - offPence) / 100, createdAt: now}
+  for l in lines
+    add line: Line = {quote: quote.id, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, position: count(x in quoteLines where x.quote == quote.id)}
+  return quote
+
+api GET /quotes
+  allow seller, manager
+  input status: draft | sent | accepted | expired?
+  return q in quotes where (user.role == manager or q.ownerId == user.id) and (status == none or q.status == status) sort q.validUntil, q.customer, q.createdAt
+
+api GET /quotes/{id}
+  allow seller, manager
+  load quote: QuoteRecord = id
+  require user.role == manager or quote.ownerId == user.id else 404 "Quote not found"
+  return {id: quote.id, ownerId: quote.ownerId, customer: quote.customer, validUntil: quote.validUntil, discount: quote.discount, status: quote.status, subtotal: quote.subtotal, discountAmount: quote.discountAmount, total: quote.total, createdAt: quote.createdAt, lines: l in quoteLines where l.quote == quote.id sort l.position} as QuoteDetail
+
+api POST /quotes/{id}/send
+  allow seller, manager
+  input email: Email
+  load quote: QuoteRecord = id
+  require user.role == manager or quote.ownerId == user.id else 404 "Quote not found"
+  require quote.status == draft else "Not a draft"
+  require quote.validUntil >= today else "Quote has expired"
+  set quote.status = sent
+  run emailQuote(quote, email)
+  return quote
+
+api POST /quotes/{id}/accept
+  allow seller, manager
+  load quote: QuoteRecord = id
+  require user.role == manager or quote.ownerId == user.id else 404 "Quote not found"
+  require quote.status == sent else "Not sent"
+  require quote.validUntil >= today else "Quote has expired"
+  set quote.status = accepted
+  return quote
+
+flow emailQuote(quote: QuoteRecord, address: Email)
+  send email to address "Quote for {quote.customer}: {quote.total as money}" "Your quote for {quote.customer} comes to {quote.total as money} and is valid until {quote.validUntil}." retry 3
+
+flow expireQuotes every 1d
+  for q in quotes where q.status in [draft, sent] and q.validUntil < today
+    set q.status = expired
+
+screen Quotes
+  title "Quotes"
+  state filter: draft | sent | accepted | expired? = none
+  data found: [QuoteRecord] = GET /quotes?status={filter}
+  select filter "Status"
+  list q in found -> go Quote(q.id)
+    row spread
+      text q.customer bold
+      text q.total as money
+      badge q.status
+    empty "No quotes"
+  section "New quote"
+    form "Create quote" -> POST /quotes
+      field customer: Text "Customer" required max 80
+      field validUntil: Date "Valid until" required
+      field discount: Number "Discount (%)" = 0 min 0 max 50 whole
+      rows lines "Line" min 1 max 20
+        field description: Text "Description" required max 80
+        field quantity: Number "Quantity" required min 1 max 999 whole
+        field unitPrice: Number "Unit price" required min 0.01 max 10000
+
+screen Quote(id: Id)
+  title "{quote.customer}"
+  data quote: QuoteDetail = GET /quotes/{id}
+  badge quote.status
+  list l in quote.lines
+    text "{l.quantity} x {l.description} at {l.unitPrice as money}"
+  text "Subtotal: {quote.subtotal as money}"
+  text "Discount: {quote.discountAmount as money}"
+  text "Total: {quote.total as money}" bold
+  form "Send" -> POST /quotes/{id}/send when quote.status == draft
+    field email: Email "Email" required
+  button "Accept" -> POST /quotes/{id}/accept when quote.status == sent

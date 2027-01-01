@@ -1,0 +1,72 @@
+type Event
+  id: Id
+  title: Text
+  startsAt: DateTime
+  capacity: Number
+  going: Number
+
+type Signup
+  id: Id
+  event: Id
+  person: Id
+
+table events: Event
+table signups: Signup
+
+api GET /events
+  allow anyone
+  return e in events where e.startsAt > now sort e.startsAt
+
+api POST /events
+  allow admin
+  input title: Text
+  input startsAt: DateTime
+  input capacity: Number min 1 max 500
+  add event: Event = {title: title, startsAt: startsAt, capacity: capacity, going: 0}
+  return event
+
+api POST /events/{id}/join
+  allow signedIn
+  load event: Event = id
+  require event.going < event.capacity else "Event is full"
+  require count(s in signups where s.event == id and s.person == user.id) == 0 else "Already joined"
+  require event.startsAt > now else "Event has started"
+  add signup: Signup = {event: id, person: user.id}
+  set event.going = event.going + 1
+  return event
+
+api POST /events/{id}/leave
+  allow signedIn
+  load event: Event = id
+  let mine = first(s in signups where s.event == id and s.person == user.id)
+  require mine != none else "Not joined"
+  remove mine
+  set event.going = event.going - 1
+  return event
+
+api GET /my/signups
+  allow signedIn
+  return s in signups where s.person == user.id
+
+screen Events
+  title "Events"
+  data upcoming: [Event] = GET /events
+  data mine: [Signup] = GET /my/signups
+
+  section "New event" when user.role == admin
+    form "Add event" -> POST /events then toast "Event added" then refresh
+      field title: Text "Title" required
+      field startsAt: DateTime "Starts" required
+      field capacity: Number "Places" required min 1 max 500
+
+  list e in upcoming
+    card
+      row spread
+        text e.title heading
+        text e.startsAt as datetime muted
+      text "{e.going} of {e.capacity} places taken"
+      badge "Full" danger when e.going >= e.capacity and count(s in mine where s.event == e.id) == 0
+      text "You're in" success when count(s in mine where s.event == e.id) > 0
+      button "Join" -> POST /events/{e.id}/join then refresh when e.going < e.capacity and count(s in mine where s.event == e.id) == 0
+      button "Leave" -> POST /events/{e.id}/leave then refresh when count(s in mine where s.event == e.id) > 0
+    empty "No upcoming events"

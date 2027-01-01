@@ -1,0 +1,84 @@
+type Room
+  id: Id
+  name: Text
+  floor: Number
+  status: dirty | cleaning | clean
+  cleaner: Id?
+  cleanedAt: DateTime?
+
+type RoomSummary
+  dirty: Number
+  cleaning: Number
+  clean: Number
+
+table rooms: Room
+
+api GET /rooms
+  allow signedIn
+  return r in rooms sort r.status != dirty, r.floor, r.name
+
+api POST /rooms/{id}/start
+  allow cleaner
+  load room: Room = id
+  require room.status == dirty else "Room is not dirty"
+  require count(r in rooms where r.cleaner == user.id and r.status == cleaning) == 0 else "Finish your current room first"
+  set room.status = cleaning
+  set room.cleaner = user.id
+  return room
+
+api POST /rooms/{id}/finish
+  allow cleaner
+  load room: Room = id
+  require room.cleaner == user.id and room.status == cleaning else "Not your room"
+  set room.status = clean
+  set room.cleanedAt = now
+  return room
+
+api GET /rooms/summary
+  allow manager
+  return {dirty: count(r in rooms where r.status == dirty), cleaning: count(r in rooms where r.status == cleaning), clean: count(r in rooms where r.status == clean)}
+
+flow resetCleaned every 1d
+  for r in rooms where r.status == clean and r.cleanedAt != none and r.cleanedAt < now - 1d
+    set r.status = dirty
+    set r.cleaner = none
+
+screen Rooms
+  title "Rooms"
+  data rooms: [Room] = GET /rooms
+  let dirtyRooms = r in rooms where r.status == dirty
+  let cleaningRooms = r in rooms where r.status == cleaning
+  let cleanRooms = r in rooms where r.status == clean
+  section "Dirty"
+    list r in dirtyRooms
+      row spread
+        column
+          text r.name bold
+          text "Floor {r.floor}" small muted
+        button "Start" -> POST /rooms/{r.id}/start then refresh
+      empty "None"
+  section "Cleaning"
+    list r in cleaningRooms
+      row spread
+        column
+          text r.name bold
+          text "Floor {r.floor}" small muted
+        button "Finish" -> POST /rooms/{r.id}/finish then refresh
+      empty "None"
+  section "Clean"
+    list r in cleanRooms
+      row spread
+        column
+          text r.name bold
+          text "Floor {r.floor}" small muted
+      empty "None"
+
+screen Summary
+  title "Summary"
+  data totals: RoomSummary = GET /rooms/summary
+  let counts = [{label: "Dirty", value: totals.dirty}, {label: "Cleaning", value: totals.cleaning}, {label: "Clean", value: totals.clean}]
+  row
+    stat "Dirty" totals.dirty danger
+    stat "Cleaning" totals.cleaning warning
+    stat "Clean" totals.clean success
+  bars b in counts: b.label, b.value

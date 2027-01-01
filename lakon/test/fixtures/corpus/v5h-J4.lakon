@@ -1,0 +1,148 @@
+type Event
+  id: Id
+  title: Text max 80
+  day: Date
+  places: Number whole min 1 max 200
+  status: open | cancelled
+  createdAt: DateTime
+
+table events: Event
+
+type Guest
+  name: Text max 80
+
+type Booking
+  id: Id
+  event: Id
+  personId: Id
+  email: Email
+  guests: [Guest]
+  status: confirmed | waiting | cancelled
+  createdAt: DateTime
+
+table bookings: Booking
+
+type BookingRow
+  id: Id
+  event: Id
+  personId: Id
+  email: Email
+  guests: [Guest]
+  status: confirmed | waiting | cancelled
+  createdAt: DateTime
+  seats: Number
+
+type EventRow
+  id: Id
+  title: Text
+  day: Date
+  places: Number
+  status: open | cancelled
+  free: Number
+  waiting: Number
+  mine: Booking?
+
+api GET /events
+  allow member, organiser
+  return e in events where e.day >= today sort e.day, e.title, e.createdAt: {id: e.id, title: e.title, day: e.day, places: e.places, status: e.status, free: e.places - sum(b in bookings where b.event == e.id and b.status == confirmed: 1 + count(b.guests)), waiting: count(b in bookings where b.event == e.id and b.status == waiting), mine: first(b in bookings where b.event == e.id and b.personId == user.id and b.status != cancelled)} as EventRow
+
+api POST /events
+  allow organiser
+  input title: Text max 80
+  input day: Date
+  input places: Number whole min 1 max 200
+  require day >= today else "Date has passed"
+  add event: Event = {title: title, day: day, places: places, status: open, createdAt: now}
+  return event
+
+api POST /events/{id}/book
+  allow member
+  input email: Email
+  input guests: [Guest] max 4
+  load event: Event = id
+  require event.status == open else "Event is cancelled"
+  require event.day >= today else "Event has passed"
+  require count(b in bookings where b.event == event.id and b.personId == user.id and b.status != cancelled) == 0 else "Already booked"
+  require count(g in guests where length(g.name) > 80) == 0 else 400 "Guest name is too long"
+  require count(unique(g in guests: lower(g.name))) == count(guests) else 400 "Guest names must be different"
+  let seats = 1 + count(guests)
+  let free = event.places - sum(c in bookings where c.event == event.id and c.status == confirmed: 1 + count(c.guests))
+  add booking: Booking = {event: event.id, personId: user.id, email: email, guests: guests, status: confirmed if seats <= free else waiting, createdAt: now}
+  return booking
+
+api POST /bookings/{id}/cancel
+  allow member
+  load booking: Booking = id
+  require booking.personId == user.id else 404 "Booking not found"
+  require booking.status != cancelled else "Already cancelled"
+  load event: Event = booking.event
+  require event.day >= today else "Event has passed"
+  set booking.status = cancelled
+  run promoteWaiting(event)
+
+api POST /events/{id}/cancel
+  allow organiser
+  load event: Event = id
+  require event.status == open else "Already cancelled"
+  require event.day >= today else "Event has passed"
+  set event.status = cancelled
+  run notifyCancelled(event)
+
+api GET /events/{id}/bookings
+  allow organiser
+  load event: Event = id
+  return b in bookings where b.event == event.id sort b.createdAt: {id: b.id, event: b.event, personId: b.personId, email: b.email, guests: b.guests, status: b.status, createdAt: b.createdAt, seats: 1 + count(b.guests)} as BookingRow
+
+flow promoteWaiting(event: Event)
+  for b in bookings where b.event == event.id and b.status == waiting sort b.createdAt
+    let seats = 1 + count(b.guests)
+    let free = event.places - sum(c in bookings where c.event == event.id and c.status == confirmed: 1 + count(c.guests))
+    set b.status = confirmed when seats <= free
+    send email to b.email "You have a place: {event.title}" "Your place at {event.title} on {event.day as date} is confirmed." when seats <= free
+
+flow notifyCancelled(event: Event)
+  for b in bookings where b.event == event.id and b.status != cancelled
+    set b.status = cancelled
+    send email to b.email "{event.title} is cancelled" "Sorry, {event.title} on {event.day as date} has been cancelled."
+
+screen Events
+  title "Events"
+  data events: [EventRow] = GET /events
+  section "New event" when user.role == organiser
+    form "Add event" -> POST /events then toast "Event added"
+      field title: Text "Title" required
+      field day: Date "Day" = today required
+      field places: Number "Places" = 10 whole required
+  list e in events -> go Bookings(e.id, e.status == open) when user.role == organiser
+    row spread
+      column
+        text e.title bold
+        text e.day as date muted
+      column
+        text "{e.free} places left" when e.status == open and e.free > 0
+        badge "Full" danger when e.status == open and e.free == 0
+        badge "Cancelled" muted when e.status == cancelled
+    text "Booked" success when user.role == member and e.status == open and e.mine != none and e.mine.status == confirmed
+    text "On the waiting list" warning when user.role == member and e.status == open and e.mine != none and e.mine.status == waiting
+    button "Cancel booking" danger -> POST /bookings/{e.mine.id}/cancel when user.role == member and e.status == open and e.mine != none
+    form "Book" -> POST /events/{e.id}/book then toast "Booking sent" when user.role == member and e.status == open and e.mine == none and e.free > 0
+      field email: Email "Email" required
+      rows guests "Guest" min 0 max 4
+        field name: Text "Name" required
+    form "Join waiting list" -> POST /events/{e.id}/book then toast "Added to the waiting list" when user.role == member and e.status == open and e.mine == none and e.free == 0
+      field email: Email "Email" required
+      rows guests "Guest" min 0 max 4
+        field name: Text "Name" required
+    empty "No upcoming events"
+
+screen Bookings(id: Id, isOpen: Bool)
+  title "Bookings"
+  data bookings: [BookingRow] = GET /events/{id}/bookings
+  list b in bookings
+    row spread
+      column
+        text b.email
+        text "{b.seats} seats" muted
+      badge b.status
+    empty "No bookings"
+  button "Cancel event" danger -> confirm "Cancel this event and all its bookings?" then POST /events/{id}/cancel then back when isOpen

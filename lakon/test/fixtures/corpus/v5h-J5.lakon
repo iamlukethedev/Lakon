@@ -1,0 +1,150 @@
+# Membership fees
+
+type Member
+  id: Id
+  personId: Text
+  name: Text max 80
+  email: Email
+  fee: Money min 1 max 500
+  startOn: Date
+  createdAt: DateTime
+
+type Charge
+  id: Id
+  member: Id
+  dueOn: Date
+  amount: Money
+  createdAt: DateTime
+
+type Payment
+  id: Id
+  member: Id
+  amount: Money
+  paidOn: Date
+  createdAt: DateTime
+
+type MemberRow
+  id: Id
+  name: Text
+  balance: Money
+
+type ChargeLine
+  id: Id
+  dueOn: Date
+  amount: Money
+  paid: Money
+  state: paid | part | unpaid
+
+type PaymentLine
+  id: Id
+  paidOn: Date
+  amount: Money
+
+type Statement
+  id: Id?
+  name: Text?
+  email: Email?
+  fee: Money?
+  startOn: Date?
+  balance: Money?
+  charges: [ChargeLine]?
+  payments: [PaymentLine]?
+
+table members: Member
+table charges: Charge
+table payments: Payment
+
+api GET /members
+  allow treasurer
+  return m in members sort m.name, m.createdAt: {id: m.id, name: m.name, balance: sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)} as MemberRow
+
+api POST /members
+  allow treasurer
+  input personId: Text
+  input name: Text max 80
+  input email: Email
+  input fee: Money min 1 max 500
+  input startOn: Date
+  require startOn >= today - 92d else "Start is too long ago"
+  require not any(x in members where x.personId == personId) else "Already a member"
+  add m: Member = {personId: personId, name: name, email: email, fee: fee, startOn: startOn, createdAt: now}
+  return m
+
+api GET /members/{id}
+  allow treasurer
+  load m: Member = id
+  let billed = sum(c in charges where c.member == m.id: c.amount)
+  let received = sum(p in payments where p.member == m.id: p.amount)
+  let chargeLines = c in charges where c.member == m.id sort c.dueOn: {id: c.id, dueOn: c.dueOn, amount: c.amount, paid: max(0, min(c.amount, received - sum(x in charges where x.member == m.id and x.dueOn < c.dueOn: x.amount))), state: (paid if max(0, min(c.amount, received - sum(x in charges where x.member == m.id and x.dueOn < c.dueOn: x.amount))) >= c.amount else (part if max(0, min(c.amount, received - sum(x in charges where x.member == m.id and x.dueOn < c.dueOn: x.amount))) > 0 else unpaid))} as ChargeLine
+  let paymentLines = p in payments where p.member == m.id sort p.paidOn desc, p.createdAt desc: {id: p.id, paidOn: p.paidOn, amount: p.amount} as PaymentLine
+  return {id: m.id, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: billed - received, charges: chargeLines, payments: paymentLines} as Statement
+
+api GET /account
+  allow member
+  let mine = first(x in members where x.personId == user.id)
+  return {} as Statement when mine == none
+  let billed = sum(c in charges where c.member == mine.id: c.amount)
+  let received = sum(p in payments where p.member == mine.id: p.amount)
+  let chargeLines = c in charges where c.member == mine.id sort c.dueOn: {id: c.id, dueOn: c.dueOn, amount: c.amount, paid: max(0, min(c.amount, received - sum(x in charges where x.member == mine.id and x.dueOn < c.dueOn: x.amount))), state: (paid if max(0, min(c.amount, received - sum(x in charges where x.member == mine.id and x.dueOn < c.dueOn: x.amount))) >= c.amount else (part if max(0, min(c.amount, received - sum(x in charges where x.member == mine.id and x.dueOn < c.dueOn: x.amount))) > 0 else unpaid))} as ChargeLine
+  let paymentLines = p in payments where p.member == mine.id sort p.paidOn desc, p.createdAt desc: {id: p.id, paidOn: p.paidOn, amount: p.amount} as PaymentLine
+  return {id: mine.id, name: mine.name, email: mine.email, fee: mine.fee, startOn: mine.startOn, balance: billed - received, charges: chargeLines, payments: paymentLines} as Statement
+
+api POST /members/{id}/payments
+  allow treasurer
+  load m: Member = id
+  input amount: Money min 0.01 max 10000
+  input paidOn: Date
+  let billed = sum(c in charges where c.member == m.id: c.amount)
+  let received = sum(p in payments where p.member == m.id: p.amount)
+  require paidOn <= today else "Date is in the future"
+  require amount <= billed - received else "More than is owed"
+  add p: Payment = {member: m.id, amount: amount, paidOn: paidOn, createdAt: now}
+  return p
+
+flow addCharges every 1d
+  for m in members
+    let before = count(c in charges where c.member == m.id)
+    for k in range(0, 600) where m.startOn + (k * 1mo) <= today
+      add c: Charge = {member: m.id, dueOn: m.startOn + (k * 1mo), amount: m.fee, createdAt: now} when not any(x in charges where x.member == m.id and x.dueOn == m.startOn + (k * 1mo))
+    let owed = sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)
+    send email to m.email "You owe {owed as money}" "Your membership balance is {owed as money}." when count(c in charges where c.member == m.id) > before
+
+screen Members
+  title "Members"
+  data rows: [MemberRow] = GET /members when user.role == treasurer
+  list r in rows -> go Account(r.id)
+    row spread
+      text r.name bold
+      text "Balance: {r.balance as money}"
+    empty "No members"
+  form "Add member" -> POST /members then toast "Member added"
+    field personId: Text "Person ID"
+    field name: Text "Name"
+    field email: Email "Email"
+    field fee: Money "Fee"
+    field startOn: Date "Start" = today
+
+screen Account(id: Id?)
+  title "Account"
+  data detail: Statement = GET /members/{id} when user.role == treasurer and id != none
+  data mine: Statement = GET /account when user.role == member
+  let shown = detail ?? mine
+  text "No membership" muted when user.role == member and mine.id == none
+  text "Balance: {shown.balance as money}" bold when shown.id != none
+  section "Charges"
+    list c in shown.charges
+      row spread
+        text c.dueOn as date
+        text c.amount as money
+        badge c.state
+    empty "No charges"
+  section "Payments"
+    list p in shown.payments
+      row spread
+        text p.paidOn as date
+        text p.amount as money
+    empty "No payments"
+  section "Record payment" when user.role == treasurer and id != none
+    form "Record payment" -> POST /members/{id}/payments then toast "Payment recorded"
+      field amount: Money "Amount"
+      field paidOn: Date "Paid on" = today

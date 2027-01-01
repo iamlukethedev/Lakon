@@ -1,0 +1,95 @@
+type Court
+  id: Id
+  name: Text
+  indoor: Bool
+
+type Booking
+  id: Id
+  court: Id
+  courtName: Text
+  person: Id
+  personName: Text
+  day: Date
+  hour: Number
+  status: booked | cancelled
+
+type DaySlot
+  hour: Number
+  bookingId: Id?
+  personName: Text?
+
+table courts: Court
+table bookings: Booking
+
+api GET /courts
+  allow signedIn
+  return c in courts sort c.name
+
+api POST /courts
+  allow admin
+  input name: Text min 1 max 30
+  input indoor: Bool
+  require count(c in courts where lower(c.name) == lower(name)) == 0 else "Court already exists"
+  add court: Court = {name: name, indoor: indoor}
+  return court
+
+api GET /courts/{id}/day
+  allow signedIn
+  input date: Date
+  load court: Court = id
+  let taken = b in bookings where b.court == id and b.day == date and b.status == booked
+  return (h in range(9, 21): {hour: h, bookingId: first(b in taken where b.hour == h).id, personName: first(b in taken where b.hour == h).personName}) as DaySlot
+
+api POST /bookings
+  allow member
+  input court: Id
+  input day: Date
+  input hour: Number min 9 max 21
+  load c: Court = court
+  require day + (hour * 1h) > now else "That time has passed"
+  require day <= today + 14d else "Book at most 14 days ahead"
+  require count(b in bookings where b.court == court and b.day == day and b.hour == hour and b.status == booked) == 0 else "Already booked"
+  require count(b in bookings where b.person == user.id and b.status == booked and b.day + (b.hour * 1h) > now) < 2 else "You already have 2 upcoming bookings"
+  add booking: Booking = {court: court, courtName: c.name, person: user.id, personName: user.name, day: day, hour: hour, status: booked}
+  return booking
+
+api GET /bookings/mine
+  allow member
+  return b in bookings where b.person == user.id and b.status == booked and b.day + (b.hour * 1h) > now sort b.day, b.hour
+
+api POST /bookings/{id}/cancel
+  allow member, admin
+  load b: Booking = id
+  require user.role == admin or b.person == user.id else 403 "Not your booking"
+  require b.status == booked else "Already cancelled"
+  require user.role == admin or b.day + (b.hour * 1h) >= now + 24h else "Too late to cancel"
+  set b.status = cancelled
+  return b
+
+screen CourtDay
+  title "Courts"
+  data courts: [Court] = GET /courts
+  state court: Id
+  state day: Date = today
+  data slots: [DaySlot] = GET /courts/{court}/day?date={day}
+  row
+    pick court "Court" from c in courts: c.name
+    date day "Date"
+  text "No courts yet" when count(courts) == 0
+  column when count(courts) > 0
+    list s in slots
+      row spread
+        text (day + (s.hour * 1h)) as time
+        text s.personName
+        button "Book" when s.bookingId == none and day + (s.hour * 1h) > now and user.role == member -> POST /bookings {court: court, day: day, hour: s.hour} then refresh
+
+screen MyBookings
+  title "My bookings"
+  data bookings: [Booking] = GET /bookings/mine
+  list b in bookings
+    row spread
+      text b.courtName bold
+      text b.day as date
+      text (b.day + (b.hour * 1h)) as time
+      button "Cancel" danger when b.day + (b.hour * 1h) >= now + 24h -> confirm "Cancel this booking?" then POST /bookings/{b.id}/cancel then refresh
+    empty "No upcoming bookings"

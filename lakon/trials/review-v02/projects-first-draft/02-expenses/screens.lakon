@@ -1,0 +1,55 @@
+screen MyExpenses
+  title "My expenses"
+  data expenses: [Expense] = GET /expenses
+  data summary: Summary = GET /summary
+  grid 2
+    stat "Total" summary.total as money
+    stat "Average" summary.average as money
+  list e in expenses -> go ExpenseDetail(e.id)
+    row spread
+      column
+        text e.title bold
+        text e.spentOn as date small muted
+      column
+        text e.amount as money
+        badge e.status success if e.status == paid else danger if e.status == rejected else muted
+    empty "No expenses yet"
+  button "New expense" -> go NewExpense
+
+screen NewExpense
+  title "New expense"
+  form "Submit" -> POST /expenses then toast "Sent" then back
+    field title: Text "What was it?" required max 100
+    field amount: Money "Amount" required min 0.01
+    field category: travel | meals | equipment | other "Category" = travel
+    field spentOn: Date "Date" = today required max today
+
+screen ExpenseDetail(id: Id)
+  title expense.title
+  data expense: Expense = GET /expenses/{id}
+  state rejecting: Bool = false
+  card
+    text expense.ownerName
+    text expense.amount as money heading
+    badge expense.status
+    text "Reason: {expense.reason}" danger when expense.reason != none
+  row when user.role == manager and expense.status == submitted
+    button "Approve" -> POST /expenses/{id}/decide {decision: approved} then refresh
+    button "Reject" danger -> set rejecting = true
+  form "Reject" -> POST /expenses/{id}/decide {decision: rejected, reason: reason} then set rejecting = false then refresh when rejecting
+    field reason: Text "Why?" required lines 3 max 300
+  button "Mark paid" when user.role == finance and expense.status == approved -> POST /expenses/{id}/pay then refresh
+
+screen Approvals
+  title "Approvals"
+  data waiting: [Expense] = GET /expenses/waiting
+  text "Only managers and finance see this." muted when user.role == employee
+  list e in waiting -> go ExpenseDetail(e.id)
+    text e.ownerName bold
+    text "{e.title}: {e.amount as money}"
+    empty "Nothing waiting"
+
+screen Me
+  title "Me"
+  text "Signed in as {user.role}"
+  button "Sign out" -> signOut

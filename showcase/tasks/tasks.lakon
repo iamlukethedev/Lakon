@@ -1,0 +1,25 @@
+type Task
+  id: Id
+  title: Text
+  done: Bool
+
+table tasks: Task
+
+api GET /tasks
+  allow signedIn
+  return t in tasks sort t.done, t.title
+
+api POST /tasks
+  allow signedIn
+  input title: Text max 100
+  add task: Task = {title: title, done: false}
+  return task
+
+screen Tasks
+  title "Tasks"
+  data tasks: [Task] = GET /tasks
+  list t in tasks
+    text t.title muted if t.done else bold
+    empty "Nothing to do"
+  form "Add" -> POST /tasks
+    field title: Text "Title"

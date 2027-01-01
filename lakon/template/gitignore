@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+server/web/
+ios/
+android/
+*.db*
+*.secret
+.env
+.env*.local

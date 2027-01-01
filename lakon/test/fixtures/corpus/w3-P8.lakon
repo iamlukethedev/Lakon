@@ -1,0 +1,79 @@
+type Membership
+  id: Id
+  name: Text
+  email: Email
+  plan: monthly | annual
+  ends: Date
+  remindedFor: Date?
+
+type MembershipRow
+  id: Id
+  name: Text
+  email: Email
+  plan: monthly | annual
+  ends: Date
+  remindedFor: Date?
+  state: active | ending | lapsed
+
+type MembershipCounts
+  active: Number
+  ending: Number
+  lapsed: Number
+
+type MembershipReport
+  counts: MembershipCounts
+  items: [MembershipRow]
+
+table memberships: Membership
+
+api GET /memberships
+  allow admin, manager
+  input state: active | ending | lapsed?
+  let rows = m in memberships sort m.ends, m.name: {id: m.id, name: m.name, email: m.email, plan: m.plan, ends: m.ends, remindedFor: m.remindedFor, state: lapsed if m.ends < today else (ending if m.ends <= today + 14d else active)}
+  let counts = {active: count(m in memberships where m.ends > today + 14d), ending: count(m in memberships where m.ends >= today and m.ends <= today + 14d), lapsed: count(m in memberships where m.ends < today)}
+  return {counts: counts, items: r in rows where state == none or r.state == state}
+
+api POST /memberships
+  allow admin
+  input name: Text max 80
+  input email: Email
+  input plan: monthly | annual
+  require not any(m in memberships where m.email == email) else "Email already registered"
+  add membership: Membership = {name: name, email: email, plan: plan, ends: today + 1mo if plan == monthly else today + 1y}
+  return membership
+
+api POST /memberships/{id}/renew
+  allow admin
+  load membership: Membership = id
+  let base = today if membership.ends < today else membership.ends
+  set membership.ends = base + 1mo if membership.plan == monthly else base + 1y
+  return membership
+
+flow remindEnding every 1d
+  for m in memberships where m.ends >= today and m.ends <= today + 14d and m.remindedFor != m.ends
+    send email to m.email "Your membership ends on {m.ends}" "Hello {m.name}, your membership ends on {m.ends}." retry 3
+    set m.remindedFor = m.ends
+
+screen Members
+  title "Members"
+  state filter: active | ending | lapsed? = none
+  data report: MembershipReport = GET /memberships?state={filter}
+  select filter "State"
+  row
+    stat "Active" report.counts.active
+    stat "Ending" report.counts.ending
+    stat "Lapsed" report.counts.lapsed
+  list m in report.items
+    row spread
+      column
+        text m.name bold
+        text m.plan muted
+        text "Ends {m.ends as date}" muted
+      badge m.state danger if m.state == lapsed else (warning if m.state == ending else success)
+      button "Renew" when user.role == admin -> POST /memberships/{m.id}/renew then refresh
+    empty "No members"
+  section "Add member" when user.role == admin
+    form "Add" -> POST /memberships then refresh
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field plan: monthly | annual "Plan" = monthly required

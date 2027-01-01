@@ -1,0 +1,124 @@
+type Space
+  id: Id
+  name: Text max 20
+  ownerId: Text
+
+type Release
+  id: Id
+  space: Id
+  day: Date
+  takerId: Id?
+  takerEmail: Email?
+
+type ParkingRelease
+  id: Id
+  space: Id
+  day: Date
+  spaceName: Text
+  takerId: Id?
+
+table spaces: Space
+table releases: Release
+
+api POST /spaces
+  allow admin
+  input name: Text max 20
+  input ownerId: Text
+  require not any(s in spaces where lower(s.name) == lower(name)) else "Name already used"
+  require not any(s in spaces where s.ownerId == ownerId) else "Owner already has a space"
+  add space: Space = {name: name, ownerId: ownerId}
+  return space
+
+api GET /spaces/mine
+  allow staff
+  return s in spaces where s.ownerId == "{user.id}"
+
+api POST /releases
+  allow staff
+  input from: Date
+  input to: Date
+  require to >= from and to <= from + 30d else 400 "Invalid date range"
+  let space = first(s in spaces where s.ownerId == "{user.id}")
+  require space != none else "You have no space"
+  require from >= today else "Date has passed"
+  let dates = n in range(0, days(from, to)): from + (n * 1d)
+  let available = d in dates where weekday(d) <= 5 and not any(r in releases where r.space == space.id and r.day == d)
+  require count(available) > 0 else "Nothing to release"
+  let created = count(available)
+  for d in available
+    add release: Release = {space: space.id, day: d, takerId: none, takerEmail: none}
+  return {created: created}
+
+api GET /releases
+  allow staff, admin
+  let mine = s in spaces where s.ownerId == "{user.id}": s.id
+  let visible = r in releases where r.day >= today and (user.role == admin or r.takerId == none or r.space in mine or r.takerId == user.id)
+  let items = r in visible: {id: r.id, space: r.space, day: r.day, spaceName: first(s in spaces where s.id == r.space).name ?? "", takerId: r.takerId}
+  return item in items sort item.day, item.spaceName
+
+api POST /releases/{id}/claim
+  allow staff
+  load release: Release = id
+  input email: Email
+  load space: Space = release.space
+  require space.ownerId != "{user.id}" else "Your own space"
+  require release.day >= today else "Day has passed"
+  require release.takerId == none else "Already claimed"
+  require not any(r in releases where r.day == release.day and r.takerId == user.id and r.id != release.id) else "One space a day"
+  set release.takerId = user.id
+  set release.takerEmail = email
+
+api POST /releases/{id}/unclaim
+  allow staff
+  load release: Release = id
+  require release.takerId == user.id else "Not claimed by you"
+  require release.day >= today else "Day has passed"
+  set release.takerId = none
+  set release.takerEmail = none
+
+api DELETE /releases/{id}
+  allow staff
+  load release: Release = id
+  load space: Space = release.space
+  require space.ownerId == "{user.id}" else 404 "Not found"
+  require release.day >= today else "Day has passed"
+  let recipient = release.takerEmail
+  run notifyTaker(recipient, space.name, release.day) when recipient != none
+  remove release
+
+flow notifyTaker(recipient: Email, spaceName: Text, day: Date)
+  send email to recipient "{spaceName} on {day as iso} is no longer free" "The owner has taken back {spaceName} on {day as iso}." retry 3
+
+screen Parking
+  title "Parking"
+  data parkingReleases: [ParkingRelease] = GET /releases
+  data mySpaces: [Space] = GET /spaces/mine when user.role == staff
+  state claiming: Id? = none
+  let mySpaceIds = s in mySpaces: s.id
+  let releaseDays = unique(r in parkingReleases: r.day)
+  section "Add space" when user.role == admin
+    form "Add space" -> POST /spaces then toast "Space added"
+      field name: Text "Name" required max 20
+      field ownerId: Text "Owner ID" required
+  list s in mySpaces
+    section "Release {s.name}"
+      form "Release" -> POST /releases as saved then toast "Released {saved.created}"
+        field from: Date "From" = today required
+        field to: Date "To" = today required min from
+  list d in releaseDays sort d
+    section "{d as iso}"
+      list r in parkingReleases where r.day == d sort r.spaceName
+        card
+          row spread
+            text r.spaceName bold
+            badge "Free" success when r.takerId == none
+            badge "Yours" success when r.takerId == user.id
+            badge "Taken" muted when r.takerId != none and r.takerId != user.id
+          button "Take back" when user.role == staff and r.space in mySpaceIds -> DELETE /releases/{r.id}
+          button "Claim" when user.role == staff and r.space not in mySpaceIds and r.takerId == none and claiming != r.id -> set claiming = r.id
+          column when user.role == staff and r.space not in mySpaceIds and r.takerId == none and claiming == r.id
+            form "Claim" -> POST /releases/{r.id}/claim then set claiming = none
+              field email: Email "Email" required
+            button "Cancel" -> set claiming = none
+          button "Give up" when user.role == staff and r.space not in mySpaceIds and r.takerId == user.id -> POST /releases/{r.id}/unclaim
+    empty "Nothing released"

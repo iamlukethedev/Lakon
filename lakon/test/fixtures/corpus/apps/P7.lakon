@@ -1,0 +1,11 @@
+app "Practice"
+  tabs Menu, Kitchen
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: admin | staff | member
+
+table people: Person

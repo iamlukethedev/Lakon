@@ -1,0 +1,36 @@
+api GET /orders
+  allow anyone
+  return orders
+
+api GET /orders/{id}
+  allow anyone
+  load order: Order = id
+  return order
+
+api POST /orders
+  allow anyone
+  input customer: Text
+  input email: Email
+  input deliveryDate: Date min today
+  input priority: standard | express = standard
+  input notes: Text? max 500
+  add order: Order = {customer: customer, email: email, status: open, total: 0, createdAt: now, notes: notes, items: []}
+  return order
+
+api POST /orders/{id}/ship
+  allow anyone
+  load order: Order = id
+  require order.status == open else "Order is not open"
+  set order.status = shipped
+  run notifyShipped(order)
+  return order
+
+api POST /orders/{id}/cancel
+  allow anyone
+  load order: Order = id
+  require order.status == open else "Order is not open"
+  set order.status = cancelled
+  return order
+
+flow notifyShipped(order: Order)
+  send email to order.email "Shipped" "Order {order.id} is on its way" retry 3

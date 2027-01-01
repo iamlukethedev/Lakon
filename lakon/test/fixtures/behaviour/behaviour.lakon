@@ -1,0 +1,416 @@
+# Screens whose runtime behaviour the app tests check.
+type Row
+  id: Id
+  name: Text
+  qty: Number
+
+screen Leave
+  button "Ship" -> POST /ship then toast "Shipped" then back
+  button "Jump" -> POST /jump then go Target
+
+screen Target
+  text "target"
+
+screen Search
+  state term: Text = ""
+  data rows: [Row] = GET /search?q={term}
+  search term "Find"
+  list r in rows
+    text r.name
+
+screen Scoped(id: Id)
+  state term: Text = ""
+  data rows: [Row] = GET /scoped/{id}?q={term}
+  search term "Find"
+  list r in rows
+    text r.name
+
+screen Latest
+  state n: Number = 0
+  data row: Row = GET /row
+  let double = row.qty * 2
+  text "n={n}"
+  button "Bump" -> POST /bump then set n = n + 1 then toast "now {n}"
+  button "Plus" -> set n = n + 10
+  button "Reload" -> refresh then toast "{row.name} {double}"
+
+screen Rows
+  data rows: [Row] = GET /rows
+  list r in rows
+    card
+      text r.name
+      button "Touch" -> POST /rows/{r.id} then refresh then toast "{r.name}"
+
+screen Hidden
+  form "Explicit" -> POST /explicit {deliver: deliver, kind: kind, why: why}
+    field deliver: Bool "Deliver" = true
+    field kind: house | flat "Kind" = flat when deliver
+    field why: Text "Why" required when kind == flat
+
+screen Cascade
+  form "Implicit" -> POST /implicit
+    field deliver: Bool "Deliver" = true
+    field kind: house | flat "Kind" = flat when deliver
+    field why: Text "Why" required when kind == flat
+
+screen Sums
+  form "Save" -> POST /sums {cost: miles * 2, miles: miles} then go Total(miles, start)
+    field miles: Number "Miles" = 1 min 1
+    field start: Date "Start" = today
+    field total: Money "Total" = 10
+    field deposit: Money "Deposit" required max total
+    field why: Text "Why" required when miles > 20
+    field late: Text "Long haul" when miles != none and miles > 20
+    field blank: Text "No miles" when miles == none
+    field last: Date "Last" required min start if start != none else today
+
+screen Total(miles: Number, start: Date)
+  text miles
+
+screen Stops
+  data row: Row = GET /stops
+  button "Go" -> refresh then POST /after
+
+screen Picked
+  state picked: Id? = none
+  data rows: [Row] = GET /picked
+  list r in rows
+    text r.name
+  button "Pick" -> set picked = "1"
+  button "Unpick" -> set picked = none
+  button "Send" when picked != none -> POST /send then go Detail(picked)
+
+screen Detail(id: Id)
+  text id
+
+type Person
+  id: Id
+  name: Text
+  note: Text?
+
+screen Reset
+  form "Send" -> POST /reply
+    field body: Text "Body" required
+    field qty: Number "Qty" = 1 min 1
+    field urgent: Bool "Urgent" = false
+    field kind: low | high "Kind" = low
+
+screen Edit
+  data person: Person = GET /person
+  form "Save" -> confirm "Sure?" then PUT /person then refresh then toast "Saved"
+    field name: Text "Name" = person.name required
+    field note: Text? "Note" = person.note
+
+screen Away
+  form "Go" -> POST /away then go Target
+    field body: Text "Body" required
+
+screen Bare
+  data rows: [Row] = GET /bare
+  list r in rows where r.qty > 0
+    text r.name
+  list r in rows where r.qty == 0
+    text r.name
+  bars r in rows: r.name, r.qty
+
+type Slot
+  label: Text
+  hours: Number
+
+type Room
+  name: Text
+  price: Money
+  slots: [Slot]
+
+screen Views
+  data room: Room = GET /room
+  state extra: Bool = false
+  form "Book" -> POST /book
+    field hours: Number "Hours" = 2 required min 1
+    field purpose: Text "Purpose"
+    text hours * room.price as money
+    text "For {purpose}"
+    text "Long" when hours > 3
+    text "Short" when not (hours > 3)
+    text "No hours" when hours == none
+    toggle extra "Extra"
+    text "Either" when extra or hours > 10
+    text "Cheap" when extra and sum(s in room.slots: s.hours * hours) < 100
+    card
+      field catering: Bool "Catering" = false
+      row
+        field people: Number "People"
+        text "{people * hours} seats"
+    column when catering
+      field diet: Text? "Diet" required
+      text "Diet: {diet}"
+    section "Slots of {hours}h"
+      field code: Text "Code" = "x"
+      list s in room.slots where s.hours >= hours
+        text s.label
+        empty "No slot long enough"
+    button "Check {hours}" -> POST /check {hours: hours, diet: diet}
+
+type Court
+  id: Id
+  name: Text
+  open: Bool
+
+screen Courts
+  data courts: [Court] = GET /courts
+  data slots: [Row] = GET /courts/{court}/day?date={date}
+  state court: Id
+  state date: Date = today
+  state due: Date? = today + 2d
+  pick court "Court" from c in courts where c.open sort c.name: c.name
+  date date "Day"
+  date due "Due"
+  text "No courts yet" when count(courts) == 0
+  list s in slots
+    text s.name
+    text (date + (s.qty * 1h)) as time
+    button "Book {s.name}" -> POST /book {court: court, day: date} then refresh then go Detail(court)
+
+screen Assign
+  data courts: [Court] = GET /courts
+  form "Save" -> POST /assign
+    field court: Id "Court" from c in courts: c.name required
+    field backup: Id? "Backup" from c in courts: c.name
+    field third: Id "Third" = "shut" from c in courts where c.open: c.name
+
+screen Weeks
+  data rows: [Row] = GET /weeks?week={week}
+  state week: Number = 0
+  text "Week {week}"
+  button "Back" -> set week = week - 1
+  button "Next" -> set week = week + 1
+  list r in rows
+    text r.name
+
+screen Lines
+  data first: [Row] = GET /first?n={n}
+  data second: [Row] = GET /second?n={n}
+  state n: Number = 0
+  button "More" -> set n = n + 1
+  section "First"
+    list a in first
+      text a.name
+  section "Second"
+    list b in second
+      text b.name
+
+screen Chain
+  data head: Row = GET /head?n={n}
+  data tail: [Row] = GET /tail/{head.id}
+  state n: Number = 0
+  button "More" -> set n = n + 1
+  list t in tail
+    text t.name
+
+screen Extra
+  data rows: [Row] = GET /rows
+  data extra: [Row] = GET /extra when on
+  state on: Bool = false
+  toggle on "Show extra"
+  list e in extra
+    text e.name
+
+screen Held
+  data opts: [Row] = GET /weeks?week={week}
+  state week: Number = 0
+  let later = r in opts where r.qty > 1
+  button "Next week" -> set week = week + 1
+  form "Save" -> POST /save
+    field note: Text "Note"
+    field choice: Id "Row" from o in opts: o.name
+    field first: Text "First" = first(opts).name ?? ""
+    list r in later
+      text "Later {r.name}"
+
+screen Record
+  data one: Row = GET /one?n={n}
+  state n: Number = 0
+  button "Other" -> set n = n + 1
+  form "Save" -> POST /one {id: one.id, name: name}
+    field name: Text "Name" = one.name
+    field note: Text "Note"
+
+type Standing
+  name: Text
+  n: Number
+
+type Board
+  rows: [Standing]
+  total: Number
+
+# One of two answers is asked for: whatever reads the one taken is there as soon as that one is.
+screen Either
+  state period: all | week = all
+  data weekBoard: Board = GET /board/week when period == week
+  data allBoard: Board = GET /board/all when period == all
+  let board = weekBoard if period == week else allBoard
+  let both = weekBoard ?? allBoard
+  select period "Period"
+  list r in board.rows
+    text "{r.name}"
+    empty "Nobody"
+  text "Total {board.total}" when board != none
+  text "Either {both.total}" when both != none
+  stat "Inline" (weekBoard.total if period == week else allBoard.total)
+
+# Rows typed in a form are sent by a button of the form as by the form itself.
+screen Move
+  form "Receive" -> POST /receive {lines: lines}
+    field note: Text "Note"
+    rows lines "Line" min 1 max 3
+      field sku: Text "Sku" required
+      field quantity: Number whole "Quantity" required
+    text "Units {sum(l in lines: l.quantity)}"
+    button "Transfer" -> POST /transfer {lines: lines, note: note}
+
+# A field may start from the answer the branch taken asks for.
+screen Start
+  state period: all | week = all
+  data weekBoard: Board = GET /board/week when period == week
+  data allBoard: Board = GET /board/all when period == all
+  select period "Period"
+  form "Send" -> POST /start {n: n}
+    field n: Number "N" = weekBoard.total if period == week else allBoard.total
+
+# What is typed stays while the one answer a form reads is asked for again, and a `let` in a path is followed.
+screen Again
+  state period: all | week = all
+  let span = 7 if period == week else 1
+  data board: Board = GET /board?span={span}
+  select period "Period"
+  form "Send" -> POST /again {n: n, note: note}
+    field n: Number "N" = board.total if period == week else 0
+    field note: Text "Note"
+
+type Free
+  times: [Text]
+  usual: Text
+
+# Two forms side by side on a screen with a parameter.
+screen Siblings(id: Id)
+  data all: Free = GET /all
+  state open: Bool = true
+  button "Close" -> set open = false
+  form "First" -> toast "{id}" when open
+    field a: Text "Alpha"
+  form "Second" -> toast "b"
+    field b: Text "Beta"
+  text "Closed" when not open
+
+# The button of this form is what asks for the data it reads.
+screen Ask
+  state shown: Bool = false
+  data slots: Free = GET /free when shown
+  form "Show times" -> set shown = true
+    field pet: Text "Pet" = slots.usual ?? ""
+    list t in slots.times
+      text t
+
+# One `data` that is always asked for, and one that waits for the button.
+screen Mixed
+  state shown: Bool = false
+  data all: Free = GET /all
+  data slots: Free = GET /free when shown
+  form "Look" -> set shown = true
+    field note: Text "Note"
+    text "Usual {all.usual}"
+    list t in slots.times
+      text t
+  button "Hide" -> set shown = false
+
+# A start value that needs what was not asked for has the form wait.
+screen Later
+  state shown: Bool = false
+  data slots: Free = GET /free when shown
+  button "Open" -> set shown = true
+  form "Keep" -> toast "kept" when shown
+    field pet: Text "Pet" = slots.usual
+
+# A path reads a `let` made from the `data` above it.
+screen Chained
+  data all: Free = GET /all
+  let top = first(t in all.times)
+  data more: Free = GET /free?at={top} when top != none
+  text "{more.usual}" when more != none
+
+type Animal
+  id: Id
+  name: Text
+  visit: check-up "check-up" | vaccination "Jab" | surgery
+
+screen Labelled
+  state only: check-up | vaccination? = none
+  data animals: [Animal] = GET /animals
+  select only "Only"
+  list a in animals where only == none or a.visit == only
+    text "{a.name}: {a.visit}"
+    badge a.visit
+    empty "None"
+  form "Book" -> POST /animals
+    field visit: check-up | vaccination | surgery "Visit" = vaccination
+
+screen Typed
+  state from: Date? = none
+  state until: Date = today
+  date from "From" typed
+  date until "Until" typed
+  text "Until {until as iso}"
+  text "From {from as iso}" when from != none
+  form "Save day" -> POST /animals
+    field visit: check-up | vaccination | surgery "Visit" = surgery
+    field day: Date? "Day" typed min today
+
+screen Picks
+  data animals: [Animal] = GET /animals
+  form "Save picks" -> POST /picked {ids: (p in picks where p.seen: p.id)}
+    rows picks from a in animals: a.name required
+      field id: Id = a.id
+      field seen: Bool "Seen"
+    button "Send picks" -> POST /picked {ids: (p in picks where p.seen: p.id)}
+
+type Part
+  length: Number
+  due: Date
+
+type Song
+  id: Id
+  title: Text
+  length: Number
+  price: Money
+  bought: Date
+
+# 0.7.0: typed formats, messages of one's own and confirm buttons.
+screen Formats
+  data song: Song = GET /song
+  text "{song.price as money whole}, {song.length as "m:ss"}"
+  progress song.length, 450 danger
+  form "Save song" -> POST /songs
+    field title: Text "Title" required else "Name the song."
+    field length: Number "Length" else "Write it like 3:45." typed "m:ss" min 30 else "Too short." = song.length
+    field bought: Date? "Bought" typed "DD/MM/YYYY" = song.bought
+    button "Keep draft" -> POST /drafts {title: title, length: length, bought: bought}
+  button "Drop" -> confirm "Drop it?" "Yes, drop" "Keep it" then POST /songs {title: "x", length: 1}
+
+screen Parts
+  form "Send" -> POST /parts
+    rows parts "Part" max 3 add "Another part" remove "✕"
+      field length: Number "Length" typed "m:ss" else "Minutes and seconds."
+      field due: Date "Due" typed "MM/YYYY"
+
+# A day that is typed, or bounded, is sent only when the box holds one that can be.
+screen Days
+  state day: Date? = none
+  state last: Date? = none
+  date day "Day" typed "DD/MM/YYYY"
+  date last "Last" min today max today + 7d
+  button "Send day" -> POST /songs {title: "a", length: 1, bought: day}
+  button "Send last" -> POST /songs {title: "a", length: 1, bought: last}
+  form "Send copy" -> POST /songs
+    field title: Text "Copy title" = "a"
+    field length: Number "Copy length" = 1
+    field bought: Date? = day

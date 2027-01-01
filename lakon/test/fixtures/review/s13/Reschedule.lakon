@@ -1,0 +1,7 @@
+screen Reschedule(id: Id, current: Date)
+  title "Reschedule"
+  form "Reschedule" -> confirm "Move to {day as date}?" then POST /orders/{id}/reschedule then toast "Moved to {day as date}" then back
+    field day: Date "New day" = current required min today
+    field reason: customer | weather | other "Reason" = customer
+    field detail: Text "What happened?" required max 300 lines 3 when reason == other
+    field notify: Bool "Tell the customer" = true

@@ -1,0 +1,136 @@
+# Every statement of an api and a flow.
+type Line
+  name: Text
+  qty: Number
+
+type Job
+  id: Id
+  owner: Id
+  title: Text
+  email: Email
+  state: draft | ready | done
+  price: Money
+  due: Date
+  at: DateTime
+  note: Text?
+  lines: [Line]
+  urgent: Bool
+  tries: Number
+  checked: Bool?
+
+type Log
+  id: Id
+  text: Text
+  amount: Number?
+
+table jobs: Job
+table logs: Log
+
+api POST /jobs
+  allow staff, admin
+  input title: Text min 2 max 40
+  input email: Email
+  input price: Money = 10 min 1 max 1000
+  input due: Date = today min today
+  input urgent: Bool = false
+  input note: Text? max 20
+  input tags: [Text] max 3
+  add job: Job = {owner: user.id, title: title, email: email, state: draft, price: price, due: due, at: now, note: note, lines: [], urgent: urgent, tries: count(tags)}
+  add log: Log = {text: "added {job.title} for {job.price as money} due {job.due as date}", amount: job.price} when urgent
+  return job
+
+api GET /jobs
+  allow signedIn
+  input state: draft | ready | done?
+  input only: [Id]
+  input cheap: Bool = false
+  input over: Number?
+  let mine = j in jobs where (j.owner == user.id or user.role == admin) sort j.price desc, j.title
+  return j in mine where (state == none or j.state == state) and (count(only) == 0 or j.id in only) and (not cheap or j.price < 20) and (over == none or (over != none and j.price > over))
+
+api GET /jobs/{id}
+  allow anyone
+  load job: Job = id
+  require user.id != none or not job.urgent else "Sign in to see {job.title}"
+  return job
+
+api GET /summary
+  allow anyone
+  let open = j in jobs where j.state != done
+  return {open: count(open), total: sum(j in open: j.price), first: "{count(jobs)} jobs" if count(jobs) > 0 else none, who: user.id, today: today, kind: draft}
+
+api POST /jobs/{id}/ready
+  allow staff
+  load job: Job = id
+  require job.state == draft else "Job is {job.state}"
+  require job.owner == user.id else "Not yours" when user.role != admin
+  set job.state = ready
+  set job.note = "by {user.role}" when job.note == none
+  run follow(job)
+  return job
+
+api POST /jobs/{id}/fail
+  allow staff
+  load job: Job = id
+  set job.state = done
+  add log: Log = {text: "about to fail"}
+  run count_up(job.title)
+  require job.price < 0 else "Rolled back"
+  return job
+
+api DELETE /jobs/{id}
+  allow admin
+  input force: Bool = false
+  load job: Job = id
+  require force or job.state == done else "Not done"
+  add log: Log = {text: "removed {job.title}"}
+  remove job
+
+api POST /jobs/{id}/maybe
+  allow admin
+  input bill: Number?
+  load job: Job = id
+  add log: Log = {text: "bill", amount: bill} when bill != none
+  return log when bill != none
+  return
+
+api PUT /jobs/{id}/check
+  allow admin
+  load job: Job = id
+  set job.checked = true when not job.urgent
+  run archive(job) when job.state == done
+  return job.checked
+
+api GET /logs
+  allow admin
+  return l in logs sort l.text
+
+flow count_up(label: Text)
+  add log: Log = {text: "counted {label}"}
+
+flow follow(job: Job)
+  let title = job.title
+  wait 10m when job.urgent == false
+  send email to job.email "Ready: {title}" "{job.title} costs {job.price as money}, due {job.due as date}" retry 1
+  on fail -> add log: Log = {text: "mail failed for {job.title}"} then run chase(job)
+  POST "https://hooks.example.com/jobs" {id: job.id, state: ready, price: job.price} retry 1
+  on fail -> add log: Log = {text: "hook failed"}
+  add log: Log = {text: "followed {title}", amount: 1}
+  set log.amount = 2 when job.state == ready
+
+flow chase(job: Job)
+  ask admin "Did you call about {job.title}?"
+  set job.checked = true
+
+flow archive(job: Job)
+  let old = l in logs where l.text contains job.title
+  for l in old
+    set l.amount = 0
+  for line in job.lines
+    add entry: Log = {text: line.name, amount: line.qty}
+  remove job
+
+flow sweep every 1d
+  for j in jobs where j.state == done and not j.urgent sort j.title
+    add log: Log = {text: "swept {j.title}"}
+    remove j

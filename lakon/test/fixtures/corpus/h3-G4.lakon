@@ -1,0 +1,98 @@
+# Allotment waiting list
+
+type Applicant
+  id: Id
+  name: Text
+  email: Email
+  joinedAt: DateTime
+  status: waiting | offered | allocated | withdrawn
+  plot: Text?
+  offerEnds: Date?
+
+table applicants: Applicant
+
+flow welcome(applicant: Applicant)
+  send email to applicant.email "You are on the waiting list" "Hello {applicant.name}, you are on the allotment waiting list. We will email you when a plot is offered." retry 3
+
+flow offerMail(applicant: Applicant)
+  send email to applicant.email "Plot {applicant.plot} is yours if you want it" "Plot {applicant.plot} is offered to you. Accept or decline by {applicant.offerEnds}." retry 3
+
+flow expireOffers every 1d
+  for a in applicants where a.status == offered and a.offerEnds != none and a.offerEnds < today
+    send email to a.email "Your plot offer has expired" "Your offer on plot {a.plot} has expired. You are back on the waiting list." retry 3
+    set a.status = waiting
+    set a.joinedAt = now
+    set a.plot = none
+    set a.offerEnds = none
+
+api POST /applicants
+  allow anyone
+  input name: Text max 80
+  input email: Email
+  require not any(a in applicants where a.email == email and (a.status == waiting or a.status == offered)) else "Already on the list"
+  add applicant: Applicant = {name: name, email: email, joinedAt: now, status: waiting, plot: none, offerEnds: none}
+  run welcome(applicant)
+
+api GET /applicants
+  allow admin
+  return a in applicants where a.status == waiting or a.status == offered sort a.joinedAt
+
+api POST /offers
+  allow admin
+  input plot: Text max 10
+  require not any(a in applicants where a.plot == plot and (a.status == offered or a.status == allocated)) else "Plot is already taken"
+  let next = first(a in applicants where a.status == waiting sort a.joinedAt)
+  require next != none else "Nobody is waiting"
+  set next.status = offered
+  set next.plot = plot
+  set next.offerEnds = today + 7d
+  run offerMail(next)
+
+api POST /applicants/{id}/accept
+  allow admin
+  load a: Applicant = id
+  require a.status == offered else "No open offer"
+  set a.status = allocated
+  return a
+
+api POST /applicants/{id}/decline
+  allow admin
+  load a: Applicant = id
+  require a.status == offered else "No open offer"
+  set a.status = waiting
+  set a.joinedAt = now
+  set a.plot = none
+  set a.offerEnds = none
+  return a
+
+api POST /applicants/{id}/withdraw
+  allow admin
+  load a: Applicant = id
+  require a.status != allocated and a.status != withdrawn else "Already closed"
+  set a.status = withdrawn
+  set a.plot = none
+  set a.offerEnds = none
+  return a
+
+screen Join
+  title "Join the waiting list"
+  form "Join" -> POST /applicants then toast "You are on the list"
+    field name: Text "Name" required max 80
+    field email: Email "Email" required
+
+screen WaitingList
+  title "Waiting list"
+  data applicants: [Applicant] = GET /applicants
+  section "Offer a plot"
+    form "Offer" -> POST /offers then toast "Offer sent" then refresh
+      field plot: Text "Plot" required max 10
+  list a in applicants where a.status == waiting or a.status == offered sort a.joinedAt
+    column
+      text a.name bold
+      text "Position {count(b in applicants where b.status == waiting and b.joinedAt < a.joinedAt) + 1}" when a.status == waiting
+      text "Offered {a.plot} until {a.offerEnds}" when a.status == offered
+    row
+      button "Accept" -> POST /applicants/{a.id}/accept then refresh when a.status == offered
+      button "Decline" -> POST /applicants/{a.id}/decline then refresh when a.status == offered
+      button "Withdraw" -> confirm "Withdraw {a.name}?" then POST /applicants/{a.id}/withdraw then refresh danger
+    empty "The list is empty"

@@ -1,0 +1,131 @@
+app "Stock room"
+  tabs Items, Low, Account
+  users staff: Staff
+
+type Staff
+  id: Id
+  email: Email
+  role: clerk | buyer
+
+type Item
+  id: Id
+  sku: Text
+  name: Text
+  quantity: Number
+  reorderAt: Number
+  price: Money
+  ordered: Bool
+
+type Move
+  id: Id
+  itemId: Id
+  change: Number
+  kind: received | taken | corrected
+  by: Id
+  at: DateTime
+
+table staff: Staff
+table items: Item
+table moves: Move
+
+api GET /items
+  allow signedIn
+  return items
+
+api GET /items/low
+  allow signedIn
+  return i in items where i.quantity <= i.reorderAt sort i.quantity - i.reorderAt
+
+api GET /items/{id}
+  allow signedIn
+  load item: Item = id
+  let history = m in moves where m.itemId == id sort m.at desc
+  return {item: item, moves: history, value: item.quantity * item.price}
+
+type ItemPage
+  item: Item
+  moves: [Move]
+  value: Money
+
+api POST /items
+  allow buyer
+  input sku: Text max 20
+  input name: Text
+  input reorderAt: Number = 5 min 0
+  input price: Money min 0
+  require count(i in items where i.sku == sku) == 0 else "SKU {sku} already exists"
+  add item: Item = {sku: sku, name: name, quantity: 0, reorderAt: reorderAt, price: price, ordered: false}
+  return item
+
+api POST /items/{id}/moves
+  allow clerk, buyer
+  input change: Number
+  input kind: received | taken | corrected
+  load item: Item = id
+  let after = item.quantity + change if kind != taken else item.quantity - change
+  require after >= 0 else "Only {item.quantity} left"
+  set item.quantity = after
+  set item.ordered = false when kind == received
+  add move: Move = {itemId: id, change: change, kind: kind, by: user.id, at: now}
+  run reorder(item) when after <= item.reorderAt and not item.ordered
+  return item
+
+flow reorder(item: Item)
+  ask buyer "{item.name} is down to {item.quantity}. Order more?"
+  set item.ordered = true
+  POST "https://supplier.example.com/orders" {sku: item.sku, quantity: item.reorderAt * 4} retry 3
+  on fail -> run failed(item)
+
+flow failed(item: Item)
+  set item.ordered = false
+  for s in staff where s.role == buyer
+    send email to s.email "Order failed" "Could not order {item.name}"
+
+screen Items
+  title "Items ({count(items)})"
+  data items: [Item] = GET /items
+  state query: Text = ""
+  search query "Name or SKU"
+  list i in items where i.name contains query or i.sku contains query sort i.name -> go ItemDetail(i.id)
+    row spread
+      text i.name bold
+      badge i.quantity danger if i.quantity <= i.reorderAt else success
+    empty "Nothing in stock"
+  button "New item" when user.role == buyer -> go NewItem
+
+screen Low
+  title "Running low"
+  data items: [Item] = GET /items/low
+  list i in items -> go ItemDetail(i.id)
+    text i.name
+    text "On order" small muted when i.ordered
+    empty "All good"
+
+screen NewItem
+  title "New item"
+  form "Add" -> POST /items then back
+    field sku: Text "SKU" required max 20
+    field name: Text "Name" required
+    field reorderAt: Number "Reorder at" = 5 required min 0
+    field price: Money "Price" required min 0
+
+screen ItemDetail(id: Id)
+  title page.item.name
+  data page: ItemPage = GET /items/{id}
+  grid 2
+    stat "In stock" page.item.quantity
+    stat "Value" page.value as money
+  form "Record" -> POST /items/{id}/moves then toast "Recorded" then refresh
+    field change: Number "How many" required min 1
+    field kind: received | taken | corrected "Kind" = taken
+    text "Leaves {page.item.quantity - change}" muted when kind == taken
+  section "History"
+    list m in page.moves
+      row spread
+        text m.kind
+        text m.change
+        text m.at as ago muted
+
+screen Account
+  title "Account"
+  button "Sign out" -> signOut

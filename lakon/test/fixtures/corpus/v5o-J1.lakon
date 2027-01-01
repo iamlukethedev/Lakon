@@ -1,0 +1,139 @@
+type ExpenseClaim
+  id: Id
+  ownerId: Id
+  email: Email
+  title: Text max 80
+  status: draft | submitted | approved | rejected
+  reason: Text?
+  claimed: Money
+  payable: Money
+  createdAt: DateTime
+
+type ExpenseItem
+  id: Id
+  claim: Id
+  spentOn: Date
+  category: travel | meals | mileage | other
+  amount: Money
+  miles: Number?
+  position: Number
+
+type NewExpenseItem
+  spentOn: Date
+  category: travel | meals | mileage | other
+  amount: Number?
+  miles: Number?
+
+type ExpenseClaimDetail
+  id: Id
+  ownerId: Id
+  email: Email
+  title: Text
+  status: draft | submitted | approved | rejected
+  reason: Text?
+  claimed: Money
+  payable: Money
+  createdAt: DateTime
+  items: [ExpenseItem]
+
+table expenseClaims: ExpenseClaim
+table expenseItems: ExpenseItem
+
+api GET /claims
+  allow employee, approver
+  input status: draft | submitted | approved | rejected?
+  return c in expenseClaims where ((user.role == employee and c.ownerId == user.id) or (user.role == approver and c.status != draft)) and (status == none or c.status == status) sort c.createdAt desc
+
+api GET /claims/{id}
+  allow employee, approver
+  load claim: ExpenseClaim = id
+  require (user.role == employee and claim.ownerId == user.id) or (user.role == approver and claim.status != draft) else 404 "Claim not found"
+  let claimItems = i in expenseItems where i.claim == claim.id sort i.spentOn, i.position
+  return {id: claim.id, ownerId: claim.ownerId, email: claim.email, title: claim.title, status: claim.status, reason: claim.reason, claimed: claim.claimed, payable: claim.payable, createdAt: claim.createdAt, items: claimItems} as ExpenseClaimDetail
+
+api POST /claims
+  allow employee
+  input title: Text max 80
+  input email: Email
+  input items: [NewExpenseItem] min 1 max 30
+  # Amount and miles are checked here, not on the type: the one a category does not use is ignored
+  require not any(i in items where i.category == mileage and ((i.miles ?? 0) < 1 or (i.miles ?? 0) > 1000 or round(i.miles ?? 0) != (i.miles ?? 0))) else 400 "Miles must be a whole number from 1 to 1000"
+  require not any(i in items where i.category != mileage and ((i.amount ?? 0) < 0.01 or (i.amount ?? 0) > 5000 or round((i.amount ?? 0), 2) != (i.amount ?? 0))) else 400 "Amount must be from 0.01 to 5000, in whole pence"
+  require not any(i in items where i.spentOn > today) else "Date is in the future"
+  require not any(i in items where i.spentOn < today - 90d) else "Too old to claim"
+  let lines = i in items: {spentOn: i.spentOn, category: i.category, amount: ((i.miles ?? 0) * 0.45) if i.category == mileage else (i.amount ?? 0), miles: i.miles if i.category == mileage else none}
+  let mealDays = unique(l in lines where l.category == meals: l.spentOn)
+  let mealsPayable = sum(day in mealDays: min(25, sum(m in lines where m.category == meals and m.spentOn == day: m.amount)))
+  let restPayable = sum(l in lines where l.category != meals: l.amount)
+  add claim: ExpenseClaim = {ownerId: user.id, email: email, title: title, status: draft, reason: none, claimed: sum(l in lines: l.amount), payable: restPayable + mealsPayable, createdAt: now}
+  for l in lines
+    add item: ExpenseItem = {claim: claim.id, spentOn: l.spentOn, category: l.category, amount: l.amount, miles: l.miles, position: count(x in expenseItems where x.claim == claim.id)}
+  return claim
+
+api POST /claims/{id}/submit
+  allow employee
+  load claim: ExpenseClaim = id
+  require claim.ownerId == user.id else 404 "Claim not found"
+  require claim.status == draft else "Not a draft"
+  set claim.status = submitted
+  return claim
+
+api POST /claims/{id}/decide
+  allow approver
+  load claim: ExpenseClaim = id
+  require claim.status != draft else 404 "Claim not found"
+  input approve: Bool
+  input reason: Text?
+  require approve or length(reason ?? "") > 0 else 400 "Reason is required"
+  require approve or length(reason ?? "") <= 200 else 400 "Reason must be at most 200 characters"
+  require claim.status == submitted else "Not submitted"
+  set claim.status = approved when approve
+  set claim.status = rejected when not approve
+  set claim.reason = reason when not approve
+  run emailDecision(claim)
+  return claim
+
+flow emailDecision(claim: ExpenseClaim)
+  send email to claim.email "{claim.title}: {claim.status as word}" "Your expense claim {claim.title} was {claim.status as word}. {claim.reason}" retry 3
+
+screen Claims
+  title "Claims"
+  state status: draft | submitted | approved | rejected? = none
+  data claims: [ExpenseClaim] = GET /claims?status={status}
+  select status "Status"
+  list c in claims -> go Claim(c.id)
+    row spread
+      column
+        text c.title bold
+        text c.status as word small muted
+      text c.payable as money
+    empty "No claims"
+  section "New claim" when user.role == employee
+    form "Create claim" -> POST /claims then toast "Claim saved"
+      field title: Text "Title" required max 80
+      field email: Email "Email" required
+      text "Mileage needs miles. Other categories need an amount." small muted
+      rows items "item" min 1 max 30
+        field spentOn: Date "Date" = today required
+        field category: travel | meals | mileage | other "Category" = travel required
+        field amount: Number? "Amount" min 0.01 max 5000
+        field miles: Number? "Miles" min 1 max 1000 whole
+
+screen Claim(id: Id)
+  data claim: ExpenseClaimDetail = GET /claims/{id}
+  state rejecting: Bool = false
+  title claim.title
+  text claim.status as word muted
+  text "Rejected: {claim.reason}" danger when claim.status == rejected
+  list i in claim.items
+    text "{i.spentOn as iso} {i.category as word} {i.amount as money}"
+  text "Claimed: {claim.claimed as money}"
+  text "Payable: {claim.payable as money}" bold
+  button "Submit" -> POST /claims/{id}/submit when user.role == employee and claim.status == draft
+  section "Decision" when user.role == approver and claim.status == submitted
+    button "Approve" -> POST /claims/{id}/decide {approve: true, reason: none}
+    button "Reject" danger -> set rejecting = true when not rejecting
+    column when rejecting
+      form "Reject" -> POST /claims/{id}/decide {approve: false, reason: reason} then set rejecting = false
+        field reason: Text "Reason" required max 200 lines 3
+      button "Cancel" -> set rejecting = false

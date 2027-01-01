@@ -1,0 +1,23 @@
+type Book
+  id: Id
+  owner: Id
+  title: Text
+  pages: Number min 1 whole
+  readPages: Number min 0 whole
+
+table books: Book
+
+api GET /reading
+  allow signedIn
+  let unfinished = b in books where b.owner == user.id and b.readPages < b.pages: {id: b.id, title: b.title, left: b.pages - b.readPages}
+  return b in unfinished sort b.left, b.title
+
+screen Reading
+  title "Reading"
+  data reading = GET /reading
+  button "Refresh" -> refresh
+  list b in reading
+    row
+      text b.title
+      text "Remaining: {b.left}"
+    empty "All caught up"

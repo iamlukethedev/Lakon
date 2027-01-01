@@ -1,0 +1,8 @@
+{
+  "tasks": [
+    {"title":"Pick up the prints","done":false},
+    {"title":"Send the invitations","done":false},
+    {"title":"Book the venue","done":true},
+    {"title":"Choose a menu","done":true}
+  ]
+}

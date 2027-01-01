@@ -1,0 +1,83 @@
+app "Memberships"
+  home Members
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | manager
+
+table people: Person
+
+type Membership
+  id: Id
+  name: Text
+  email: Email
+  plan: monthly | annual
+  ends: Date
+  remindedFor: Date?
+
+table memberships: Membership
+
+type Item
+  id: Id
+  name: Text
+  plan: monthly | annual
+  ends: Date
+  state: active | ending | lapsed
+
+type Counts
+  active: Number
+  ending: Number
+  lapsed: Number
+
+type Page
+  counts: Counts
+  items: [Item]
+
+api GET /memberships
+  allow admin, manager
+  input state: active | ending | lapsed?
+  let all = m in memberships sort m.ends, m.name: {id: m.id, name: m.name, plan: m.plan, ends: m.ends, state: lapsed if m.ends < today else ending if m.ends <= today + 14d else active}
+  return {counts: {active: count(m in all where m.state == active), ending: count(m in all where m.state == ending), lapsed: count(m in all where m.state == lapsed)}, items: m in all where state == none or m.state == state}
+
+api POST /memberships
+  allow admin
+  input name: Text max 80
+  input email: Email
+  input plan: monthly | annual
+  require count(m in memberships where m.email == email) == 0 else "Email already registered"
+  add membership: Membership = {name: name, email: email, plan: plan, ends: today + 1mo if plan == monthly else today + 1y}
+  return membership
+
+api POST /memberships/{id}/renew
+  allow admin
+  load membership: Membership = id
+  let from = today if membership.ends < today else membership.ends
+  set membership.ends = from + 1mo if membership.plan == monthly else from + 1y
+  return membership
+
+flow remind every 1d
+  for m in memberships where m.ends >= today and m.ends <= today + 14d and m.remindedFor != m.ends
+    send email to m.email "Your membership ends on {m.ends}" "Your membership ends on {m.ends}"
+    set m.remindedFor = m.ends
+
+screen Members
+  title "Members"
+  state state_: active | ending | lapsed? = none
+  data page: Page = GET /memberships?state={state_}
+  select state_ "State"
+  row spread
+    stat "Active" page.counts.active
+    stat "Ending" page.counts.ending
+    stat "Lapsed" page.counts.lapsed
+  list m in page.items
+    text m.name bold
+    text "{m.plan}, ends {m.ends}"
+    badge m.state
+    button "Renew" -> POST /memberships/{m.id}/renew then refresh when user.role == admin
+    empty "No members"
+  form "Add member" -> POST /memberships then refresh when user.role == admin
+    field name: Text "Name" required max 80
+    field email: Email "Email" required
+    field plan: monthly | annual "Plan" = monthly

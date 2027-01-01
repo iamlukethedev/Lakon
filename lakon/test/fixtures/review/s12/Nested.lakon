@@ -1,0 +1,16 @@
+screen Nested
+  title "All items"
+  data orders: [Order] = GET /orders
+  list o in orders where count(o.items) > 0 sort o.customer
+    card
+      text o.customer heading
+      list i in o.items sort i.price desc
+        row spread
+          text "{i.quantity} x {i.name}"
+          text i.price * i.quantity as money
+        empty "Empty order"
+      text "Total: {sum(i in o.items: i.price * i.quantity) as money}" bold
+      grid 3
+        stat "Items" count(o.items)
+        stat "Paid" o.paid
+        stat "Status" o.status

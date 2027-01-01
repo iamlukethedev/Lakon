@@ -1,0 +1,16 @@
+screen Orders
+  title "Orders"
+  data orders: [Order] = GET /orders
+  state query: Text = ""
+  state status: open | shipped | cancelled = open
+  search query "Search customers"
+  select status "Status"
+  list o in orders where o.status == status and o.customer contains query sort o.createdAt desc -> go OrderDetail(o.id)
+    row spread
+      text o.customer bold
+      text o.total as money
+    row spread
+      text o.id small muted
+      text o.createdAt as ago small muted
+    empty "No matching orders"
+  button "New order" -> go NewOrder

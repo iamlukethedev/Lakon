@@ -1,0 +1,34 @@
+screen TicketDetail(id: Id)
+  title ticket.subject
+  data ticket: Ticket = GET /tickets/{id}
+  data replies: [Reply] = GET /tickets/{id}/replies
+  row spread
+    badge ticket.status warning if ticket.status == open else success
+    badge ticket.priority danger if ticket.priority == urgent else muted
+  text ticket.body
+  text "{ticket.authorName}, {ticket.createdAt as ago}" small muted
+  text "Invoice {ticket.invoice}" when ticket.invoice != none
+  text "Steps: {ticket.steps}" when ticket.steps != none
+  text "Urgent because: {ticket.reason}" warning when ticket.reason != none
+  text "Reply due {ticket.dueAt as datetime}" danger if ticket.dueAt < now else muted when ticket.status == open
+  button "Take this ticket" icon user when user.role != customer and ticket.assignee == none -> POST /tickets/{id}/take
+  button "Mark resolved" icon check when user.role != customer and ticket.status in [open, waiting] -> confirm "Resolve this ticket?" then POST /tickets/{id}/resolve
+  section "Replies" icon chat
+    list r in replies
+      card
+        row spread
+          text r.authorName bold
+          badge "Internal" warning when r.internal
+        text r.body
+        text r.createdAt as ago small muted
+      empty "No replies yet"
+  form "Send reply" -> POST /tickets/{id}/replies
+    field body: Text "Your reply" lines 3
+    field internal: Bool "Internal note, hidden from the customer" when user.role != customer
+  card when user.role != customer
+    text "{ticket.hours} hours logged, {ticket.charge as money} charged" muted
+    form "Log work" -> POST /tickets/{id}/work
+      field hours: Number "Hours"
+      field billable: Bool "Billable" = true
+      field rate: Money "Rate per hour" = 60 when billable
+      text "New total {ticket.charge + hours * rate as money}" bold when billable

@@ -1,0 +1,10 @@
+app "Tasks"
+  home Tasks
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person

@@ -1,0 +1,107 @@
+type Meter
+  id: Id
+  name: Text
+  unit: kWh | m3
+
+type Reading
+  id: Id
+  meter: Id
+  value: Number
+  takenOn: Date
+  byName: Text
+
+type MeterRow
+  id: Id
+  name: Text
+  unit: kWh | m3
+  last: Number?
+
+type ReadingRow
+  id: Id
+  value: Number
+  takenOn: Date
+  byName: Text
+  used: Number?
+  days: Number?
+
+table meters: Meter
+table readings: Reading
+
+api GET /meters
+  allow staff, manager
+  return m in meters sort m.name: {id: m.id, name: m.name, unit: m.unit, last: first(r in readings where r.meter == m.id sort r.takenOn desc).value}
+
+api POST /meters
+  allow manager
+  input name: Text max 60
+  input unit: kWh | m3
+  require name != "" else 400 "Name is required"
+  require not any(m in meters where lower(m.name) == lower(name)) else "Meter already exists"
+  add meter: Meter = {name: name, unit: unit}
+  return meter
+
+api POST /meters/{id}/readings
+  allow staff, manager
+  load meter: Meter = id
+  input value: Number whole min 0
+  input takenOn: Date
+  require takenOn <= today else 400 "Date is in the future"
+  require not any(r in readings where r.meter == meter.id and r.takenOn >= takenOn) else "A reading already exists on or after that date"
+  let prev = first(r in readings where r.meter == meter.id sort r.takenOn desc)
+  require value >= prev.value else "Lower than the previous reading" when prev != none
+  add reading: Reading = {meter: meter.id, value: value, takenOn: takenOn, byName: user.name}
+  return reading
+
+api GET /meters/{id}/readings
+  allow staff, manager
+  load meter: Meter = id
+  return r in readings where r.meter == meter.id sort r.takenOn desc: {id: r.id, value: r.value, takenOn: r.takenOn, byName: r.byName, used: r.value - first(p in readings where p.meter == r.meter and p.takenOn < r.takenOn sort p.takenOn desc).value, days: days((first(p in readings where p.meter == r.meter and p.takenOn < r.takenOn sort p.takenOn desc) ?? r).takenOn, r.takenOn) if count(p in readings where p.meter == r.meter and p.takenOn < r.takenOn) > 0 else none}
+
+api DELETE /readings/{id}
+  allow manager
+  load reading: Reading = id
+  let latest = first(r in readings where r.meter == reading.meter sort r.takenOn desc)
+  require latest.id == reading.id else "Only the latest reading can be deleted"
+  remove reading
+
+screen Meters
+  title "Meters"
+  data meters: [MeterRow] = GET /meters
+  section "New meter" when user.role == manager
+    form "Add meter" -> POST /meters then refresh then toast "Meter added"
+      field name: Text "Name" required max 60
+      field unit: kWh | m3 "Unit" = kWh required
+  list m in meters sort m.name -> go Meter(m.id)
+    row spread
+      column
+        text m.name bold
+        text m.unit muted
+      column
+        text "{m.last} {m.unit}" when m.last != none
+        text "No readings" muted when m.last == none
+    empty "No meters"
+
+screen Meter(id: Id)
+  title "Meter"
+  data meters: [MeterRow] = GET /meters
+  let meter = first(m in meters where m.id == id)
+  data readings: [ReadingRow] = GET /meters/{id}/readings
+  let latest = first(readings)
+  text meter.name heading
+  text meter.unit muted
+  # The language has no line chart; value by date is drawn as bars.
+  bars r in readings sort r.takenOn: r.takenOn as date, r.value when count(readings) > 1
+  section "Add reading"
+    form "Add reading" -> POST /meters/{id}/readings then refresh then toast "Reading saved"
+      field value: Number "Reading" required min 0 whole
+      field takenOn: Date "Taken on" = today required
+  section "Readings"
+    list r in readings
+      row spread
+        column
+          text r.takenOn as date bold
+          text "{r.value} {meter.unit}"
+          text "Used {r.used} in {r.days} days" muted when r.used != none
+          text "by {r.byName}" muted
+        button "Delete" danger when user.role == manager and r == latest -> confirm "Delete this reading?" then DELETE /readings/{r.id} then refresh
+      empty "No readings yet"

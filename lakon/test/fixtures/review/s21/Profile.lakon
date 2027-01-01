@@ -1,0 +1,13 @@
+screen Profile(id: Id)
+  title "Edit {person.name}"
+  data person: Person = GET /people/{id}
+  data orders: [Order] = GET /people/{id}/orders
+  form "Save" -> PUT /people/{id} then toast "Saved {name}" then back
+    field name: Text "Name" = person.name required
+    field role: admin | dispatcher | driver "Role" = person.role
+    field joined: Date "Joined" = person.joined required max today
+    field salary: Money? "Salary" = person.salary min 0
+  section "Orders"
+    list o in orders where o.createdAt > person.joined
+      text o.customer
+  button "Remove" danger when person.role != admin -> confirm "Remove {person.name}?" then DELETE /people/{id} then toast "Removed" then back

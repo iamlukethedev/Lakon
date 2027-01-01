@@ -1,0 +1,78 @@
+# Book club feature
+
+type Book
+  id: Id
+  title: Text
+  author: Text
+
+type Review
+  id: Id
+  book: Id
+  person: Id
+  reviewer: Text
+  stars: Number
+  comment: Text?
+  updatedAt: DateTime
+
+type BookRow
+  id: Id
+  title: Text
+  author: Text
+  reviews: Number
+  average: Number?
+
+table books: Book
+table reviews: Review
+
+api GET /books
+  allow signedIn
+  return (b in books sort b.title: {id: b.id, title: b.title, author: b.author, reviews: count(r in reviews where r.book == b.id), average: round(avg(r in reviews where r.book == b.id: r.stars), 1) if any(r in reviews where r.book == b.id) else none}) as BookRow
+
+api POST /books
+  allow admin
+  input title: Text min 1 max 120
+  input author: Text min 1 max 120
+  require not any(b in books where lower(b.title) == lower(title) and lower(b.author) == lower(author)) else "Book already listed"
+  add book: Book = {title: title, author: author}
+  return book
+
+api GET /books/{id}/reviews
+  allow signedIn
+  load b: Book = id
+  return r in reviews where r.book == id sort r.updatedAt desc
+
+api POST /books/{id}/review
+  allow signedIn
+  input stars: Number min 1 max 5
+  input comment: Text? max 400
+  load b: Book = id
+  remove r in reviews where r.book == id and r.person == user.id
+  add review: Review = {book: id, person: user.id, reviewer: user.name, stars: stars, comment: comment, updatedAt: now}
+  return review
+
+screen Books
+  title "Books"
+  data books: [BookRow] = GET /books
+  list b in books -> go Book(b.id)
+    column
+      text b.title bold
+      text b.author muted
+      text "{b.average as decimal} ({b.reviews} reviews)" when b.reviews > 1
+      text "{b.average as decimal} (1 review)" when b.reviews == 1
+      text "Not rated" when b.reviews == 0
+    empty "No books yet"
+
+screen Book(id: Id)
+  title "Book reviews"
+  data bookReviews: [Review] = GET /books/{id}/reviews
+  let mine = first(r in bookReviews where r.person == user.id)
+  list r in bookReviews
+    column
+      text r.reviewer bold
+      text "{r.stars} stars"
+      text r.comment muted
+    empty "Be the first to review"
+  section "Your review"
+    form "Save review" -> POST /books/{id}/review then toast "Review saved" then refresh
+      field stars: Number "Stars" = (mine.stars ?? 1) required min 1 max 5
+      field comment: Text? "Comment" = mine.comment lines 4 max 400

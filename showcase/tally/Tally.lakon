@@ -1,0 +1,209 @@
+app "Tally"
+  tabs Overview icon home, Plans icon calendar, Expenses icon wallet, Trends icon chart, Account icon user
+  users people: Person
+  home Overview
+  public Register inline guest
+  currency AUD
+  theme "#176655" soft
+
+type Person
+  id: Id
+  email: Email
+  role: member
+  budget: Money? min 0.01
+
+type Plan
+  id: Id
+  owner: Id
+  name: Text max 64
+  price: Money min 0.01
+  cycle: monthly | yearly
+  anchor: Date
+  period: Number
+  due: Date
+  remind: Bool
+
+type Expense
+  id: Id
+  owner: Id
+  name: Text max 64
+  amount: Money min 0.01
+  category: subscriptions | food | travel | home | other
+  paid: Date
+  receipt: Photo?
+
+table plans: Plan
+table expenses: Expense
+
+api POST /join
+  allow anyone
+  input email: Email
+  add person: Person = {email: email, role: member, budget: none} when not any(p in people where p.email == email)
+  return {}
+
+api POST /budget
+  allow signedIn
+  input budget: Money min 0.01
+  load me: Person = user.id
+  set me.budget = budget
+  return {}
+
+api GET /summary
+  allow signedIn
+  load me: Person = user.id
+  let bills = p in plans where p.owner == user.id sort p.due
+  let history = e in expenses where e.owner == user.id sort e.paid desc
+  let current = e in history where year(e.paid) == year(today) and month(e.paid) == month(today)
+  let spent = sum(e in current: e.amount)
+  let annual = sum(p in bills: p.price * 12 if p.cycle == monthly else p.price)
+  let months = i in range(0, 5): today - (i * 1mo)
+  let trend = d in months: {day: d, total: sum(e in history where year(e.paid) == year(d) and month(e.paid) == month(d): e.amount)}
+  let groups = c in unique(e in current: e.category): {category: c, total: sum(e in current where e.category == c: e.amount)}
+  return {budget: me.budget, spent: spent, annual: annual, bills: bills, history: history, trend: trend, groups: groups}
+
+api POST /plans
+  allow signedIn
+  input name: Text max 64
+  input price: Money min 0.01
+  input cycle: monthly | yearly
+  input due: Date
+  input remind: Bool
+  require due >= today else "Choose today or a later date"
+  add plan: Plan = {owner: user.id, name: name, price: price, cycle: cycle, anchor: due, period: 0, due: due, remind: remind}
+  return plan
+
+api POST /plans/{id}/pay
+  allow signedIn
+  load plan: Plan = id
+  require plan.owner == user.id else 404
+  input due: Date
+  require plan.due == due else "Already recorded. Refresh your plans."
+  require due <= today else "This bill is not due yet"
+  add entry: Expense = {owner: user.id, name: plan.name, amount: plan.price, category: subscriptions, paid: today, receipt: none}
+  set plan.period = plan.period + 1
+  let step = 12 if plan.cycle == yearly else 1
+  set plan.due = plan.anchor + (plan.period * step * 1mo)
+  return entry
+
+api DELETE /plans/{id}
+  allow signedIn
+  load plan: Plan = id
+  require plan.owner == user.id else 404
+  remove plan
+  return {}
+
+api POST /expenses
+  allow signedIn
+  input name: Text max 64
+  input amount: Money min 0.01
+  input category: subscriptions | food | travel | home | other
+  input paid: Date
+  input receipt: Photo?
+  require paid <= today else "Choose today or an earlier date"
+  add entry: Expense = {owner: user.id, name: name, amount: amount, category: category, paid: paid, receipt: receipt}
+  return entry
+
+api DELETE /expenses/{id}
+  allow signedIn
+  load entry: Expense = id
+  require entry.owner == user.id else 404
+  remove entry
+  return {}
+
+flow reminders every day at 08:00
+  for p in plans where p.remind and p.due == today + 3d
+    for person in people where person.id == p.owner
+      send email to person.email "Tally renewal reminder" "{p.name} renews on {p.due as date} for {p.price as money}." retry 2
+
+screen Register
+  form "Create account" -> POST /join then toast "Enter your email and tap Send code above."
+    field email: Email "Email" required
+
+screen Overview
+  data s = GET /summary
+  let detail = "{(s.budget - s.spent) as money} remaining this month" if s.budget != none else "Spent this month"
+  hero "{s.spent as money}" "{detail}"
+    badge "Monthly spending"
+    button "Set a budget" -> go Account when s.budget == none
+  progress s.spent, s.budget when s.budget != none
+  card
+    row spread
+      text "Monthly average" muted
+      text (s.annual / 12) as money bold
+    row spread
+      text "Plans per year" muted
+      text s.annual as money bold
+  section "Next renewals"
+    list p in s.bills limit 3
+      use Bill(p: p)
+    empty "No subscriptions yet"
+  row
+    button "Log expense" -> go Expenses
+    button "Manage plans" -> go Plans
+
+view Bill(p: Plan)
+  row spread
+    column
+      text p.name bold
+      text p.due as date muted
+    text p.price as money bold
+
+screen Plans
+  data s = GET /summary
+  button "Add subscription" icon plus -> go NewPlan
+  list p in s.bills
+    card
+      use Bill(p: p)
+      row
+        badge p.cycle
+        badge "Reminder on" success when p.remind
+        badge "Due" warning when p.due <= today
+      button "Mark paid" -> POST /plans/{p.id}/pay {due: p.due} then toast "Payment recorded" when p.due <= today
+      button "Stop tracking" quiet danger -> confirm "Keep past expenses and stop tracking this plan?" then DELETE /plans/{p.id}
+    empty "Add a plan to see your next renewal"
+
+screen NewPlan
+  form "Save subscription" -> POST /plans then back
+    field name: Text "Service" required
+    field price: Money "Price per renewal" required
+    field cycle: monthly | yearly "Billing cycle" = monthly
+    field due: Date "Next renewal" = today min today
+    field remind: Bool "Email me three days before" = true
+
+screen Expenses
+  data s = GET /summary
+  form "Save expense" -> POST /expenses then toast "Expense saved"
+    field name: Text "Purchase" required
+    field amount: Money "Amount" required
+    field category: subscriptions | food | travel | home | other "Category" = other
+    field paid: Date "Paid on" = today max today
+    field receipt: Photo? "Receipt" max 5
+  section "History"
+    list e in s.history
+      card
+        row spread
+          text e.name bold
+          text e.amount as money bold
+        row
+          badge e.category
+          text e.paid as date muted
+        image e.receipt "Receipt" when e.receipt != none
+        button "Delete expense" quiet danger -> confirm "Delete this expense? Plan dates stay the same." then DELETE /expenses/{e.id}
+      empty "Your first expense will appear here"
+
+screen Trends
+  data s = GET /summary
+  section "Spending by month · AUD"
+    bars m in s.trend: m.day as month, m.total
+  section "This month by category · AUD"
+    bars g in s.groups: g.category, g.total
+    text "No spending this month" muted when count(s.groups) == 0
+
+screen Account
+  data s = GET /summary
+  text user.email heading
+  stat "Monthly budget" s.budget as money when s.budget != none
+  form "Save budget" -> POST /budget then toast "Budget saved"
+    field budget: Money "Monthly limit" required
+  text "The same limit applies each month. Only recorded payments count towards it." muted
+  button "Sign out" quiet -> signOut

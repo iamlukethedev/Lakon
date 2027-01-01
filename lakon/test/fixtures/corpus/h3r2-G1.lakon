@@ -1,0 +1,83 @@
+# G1 Parking permits
+# Not expressible in Lakon v0.3, so approximated:
+#   - "spaces are ignored" when matching or checking plates: no function removes spaces,
+#     so plates are compared as typed (case ignored with lower()).
+#   - "stored in capitals": there is no upper(), so the plate is stored as typed.
+#   - "absent" check fields: a reply cannot omit a field, so they are sent as none (null).
+
+type Permit
+  id: Id
+  plate: Text
+  holder: Text
+  kind: resident | business | carer
+  validFrom: Date
+  validTo: Date
+  revoked: Bool
+
+type PermitCheck
+  allowed: Bool
+  holder: Text?
+  validTo: Date?
+
+table permits: Permit
+
+api GET /permits
+  allow admin
+  input search: Text?
+  return p in permits where search == none or p.plate contains search or p.holder contains search sort p.plate, p.validFrom desc
+
+api POST /permits
+  allow admin
+  input plate: Text min 2 max 8
+  input holder: Text max 80
+  input kind: resident | business | carer
+  input validFrom: Date
+  input validTo: Date
+  require holder != "" else 400 "Holder is required"
+  require validTo >= validFrom else 400 "End date is before start date"
+  require count(p in permits where lower(p.plate) == lower(plate) and not p.revoked and p.validTo >= today) == 0 else "Plate already has a permit"
+  add permit: Permit = {plate: plate, holder: holder, kind: kind, validFrom: validFrom, validTo: validTo, revoked: false}
+  return permit
+
+api POST /permits/{id}/revoke
+  allow admin
+  load permit: Permit = id
+  require permit.revoked == false else "Already revoked"
+  set permit.revoked = true
+
+api GET /permits/check
+  allow staff, admin
+  input plate: Text?
+  let key = plate ?? ""
+  let match = first(p in permits where lower(p.plate) == lower(key) and not p.revoked and p.validFrom <= today and p.validTo >= today)
+  return {allowed: match != none, holder: match.holder, validTo: match.validTo}
+
+screen Permits
+  title "Permits"
+  state query: Text = ""
+  data permits: [Permit] = GET /permits?search={query}
+  search query "Search plate or holder"
+  list p in permits
+    row spread
+      column
+        text p.plate bold
+        text p.holder
+        text "{p.validFrom} to {p.validTo}" muted
+      badge p.kind
+      button "Revoke" -> POST /permits/{p.id}/revoke then refresh when not p.revoked
+      text "Revoked" danger when p.revoked
+    empty "No permits found"
+  form "Add permit" -> POST /permits then toast "Permit added" then refresh
+    field plate: Text "Plate" required min 2 max 8
+    field holder: Text "Holder" required max 80
+    field kind: resident | business | carer "Kind" = resident required
+    field validFrom: Date "Valid from" = today required
+    field validTo: Date "Valid to" = today required min validFrom
+
+screen Check
+  title "Check"
+  state plate: Text = ""
+  search plate "Plate"
+  data check: PermitCheck = GET /permits/check?plate={plate} when plate != ""
+  text "Allowed: {check.holder}, until {check.validTo}" bold success when check != none and check.allowed
+  text "Not allowed" bold danger when check != none and not check.allowed

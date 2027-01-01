@@ -1,0 +1,118 @@
+type Step
+  id: Id
+  title: Text
+  dueAfter: Number
+
+type Starter
+  id: Id
+  name: Text
+  email: Email
+  buddyEmail: Email
+  startsOn: Date
+  remindedOn: Date?
+
+type Task
+  id: Id
+  starter: Id
+  title: Text
+  due: Date
+  doneAt: DateTime?
+
+type StarterRow
+  id: Id
+  name: Text
+  email: Email
+  buddyEmail: Email
+  startsOn: Date
+  percent: Number
+  late: Number
+
+table steps: Step
+table starters: Starter
+table tasks: Task
+
+api GET /steps
+  allow admin
+  return s in steps sort s.dueAfter, s.title
+
+api POST /steps
+  allow admin
+  input title: Text max 100
+  input dueAfter: Number min 0 max 90 whole
+  add step: Step = {title: title, dueAfter: dueAfter}
+  return step
+
+api POST /starters
+  allow admin
+  input name: Text max 80
+  input email: Email
+  input buddyEmail: Email
+  input startsOn: Date
+  require count(steps) > 0 else "Add some steps first"
+  add starter: Starter = {name: name, email: email, buddyEmail: buddyEmail, startsOn: startsOn}
+  for s in steps
+    add task: Task = {starter: starter.id, title: s.title, due: startsOn + (s.dueAfter * 1d)}
+  return starter
+
+api GET /starters
+  allow admin, manager
+  return s in starters sort s.startsOn desc, s.name: {id: s.id, name: s.name, email: s.email, buddyEmail: s.buddyEmail, startsOn: s.startsOn, percent: floor(count(t in tasks where t.starter == s.id and t.doneAt != none) * 100 / count(t in tasks where t.starter == s.id)), late: count(t in tasks where t.starter == s.id and t.doneAt == none and t.due < today)}
+
+api GET /starters/{id}/tasks
+  allow admin, manager
+  load starter: Starter = id
+  return t in tasks where t.starter == starter.id sort t.due, t.title
+
+api POST /tasks/{id}/toggle
+  allow admin
+  load task: Task = id
+  set task.doneAt = now if task.doneAt == none else none
+  return task
+
+flow remindBuddies every 1d
+  for s in starters where weekday(today) == 1 and s.remindedOn != today
+    let late = count(t in tasks where t.starter == s.id and t.doneAt == none and t.due < today)
+    set s.remindedOn = today when late > 0
+    send email to s.buddyEmail "{s.name} has {late} late tasks" "Please help {s.name} catch up with their onboarding checklist." when late > 0
+
+screen Starters
+  title "Starters"
+  data rows: [StarterRow] = GET /starters
+  data stepList: [Step] = GET /steps when user.role == admin
+  list s in rows -> go Checklist(s.id)
+    card
+      row spread
+        text s.name bold
+        text s.startsOn as date muted
+      bars "Done" s.percent, "Left" 100 - s.percent
+      text "{s.percent}% done" small
+      badge "{s.late} late" danger when s.late > 0
+    empty "No starters yet"
+  section "Add a starter" when user.role == admin
+    form "Add starter" -> POST /starters {name: name, email: email, buddyEmail: buddyEmail, startsOn: startsOn} then refresh
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field buddyEmail: Email "Buddy email" required
+      field startsOn: Date "Start date" required
+  section "Steps" when user.role == admin
+    list p in stepList
+      row spread
+        text p.title
+        text "Day {p.dueAfter}" muted
+      empty "No steps yet"
+    form "Add step" -> POST /steps {title: title, dueAfter: dueAfter} then refresh
+      field title: Text "Title" required max 100
+      field dueAfter: Number "Due after (days)" required min 0 max 90 whole
+
+screen Checklist(id: Id)
+  title "Checklist"
+  data items: [Task] = GET /starters/{id}/tasks
+  list t in items
+    row spread
+      button "☐" -> POST /tasks/{t.id}/toggle then refresh when user.role == admin and t.doneAt == none
+      button "☑" -> POST /tasks/{t.id}/toggle then refresh when user.role == admin and t.doneAt != none
+      text "☐" when user.role != admin and t.doneAt == none
+      text "☑" when user.role != admin and t.doneAt != none
+      text t.title
+      text t.due as date muted
+      badge "Late" danger when t.doneAt == none and t.due < today

@@ -1,0 +1,86 @@
+type Entry
+  id: Id
+  person: Id
+  personName: Text
+  day: Date
+  hours: Number
+  project: Text
+
+type TeamRow
+  personName: Text
+  total: Number
+  overtime: Number
+
+table entries: Entry
+
+api GET /entries
+  allow signedIn
+  input week: Date
+  let start = week - ((weekday(week) - 1) * 1d)
+  return e in entries where e.person == user.id and e.day >= start and e.day < start + 7d sort e.day, e.project
+
+api POST /entries
+  allow signedIn
+  input day: Date
+  input hours: Number min 0.25 max 12
+  input project: Text max 60
+  require floor(hours * 4) == hours * 4 else 400 "Hours must be in quarter steps"
+  require day <= today else "You cannot log future time"
+  require sum(e in entries where e.person == user.id and e.day == day: e.hours) + hours <= 12 else "More than 12 hours in one day"
+  add entry: Entry = {person: user.id, personName: user.name, day: day, hours: hours, project: project}
+  return entry
+
+api DELETE /entries/{id}
+  allow signedIn
+  load entry: Entry = id
+  require entry.person == user.id else "Not your entry"
+  remove entry
+
+api GET /entries/team
+  allow manager
+  input week: Date
+  let start = week - ((weekday(week) - 1) * 1d)
+  let inWeek = e in entries where e.day >= start and e.day < start + 7d
+  let rows = p in people where any(e in inWeek where e.person == p.id): {personName: p.name, total: sum(e in inWeek where e.person == p.id: e.hours)}
+  return r in rows sort r.total desc, r.personName: {personName: r.personName, total: r.total, overtime: max(0, r.total - 37.5)}
+
+screen MyWeek
+  title "My week"
+  state week: Date = today
+  data mine: [Entry] = GET /entries?week={week}
+  let start = week - ((weekday(week) - 1) * 1d)
+  row spread
+    button "Previous" -> set week = week - 7d
+    text "Week of {start as date}" bold
+    button "Next" -> set week = week + 7d
+  bars d in range(0, 6): start + (d * 1d) as date, sum(e in mine where e.day == start + (d * 1d): e.hours)
+  stat "Week total" sum(e in mine: e.hours)
+  list e in mine
+    row spread
+      column
+        text e.project bold
+        text "{e.day as date}: {e.hours} h" muted
+      button "Delete" danger -> DELETE /entries/{e.id} then refresh
+    empty "Nothing logged"
+  section "Add time"
+    form "Add" -> POST /entries then refresh
+      field day: Date "Day" = today required
+      field hours: Number "Hours" required min 0.25 max 12
+      field project: Text "Project" required max 60
+  button "Team" when user.role == manager -> go Team
+
+screen Team
+  title "Team"
+  state week: Date = today
+  data team: [TeamRow] = GET /entries/team?week={week}
+  let start = week - ((weekday(week) - 1) * 1d)
+  row spread
+    button "Previous" -> set week = week - 7d
+    text "Week of {start as date}" bold
+    button "Next" -> set week = week + 7d
+  list r in team
+    row spread
+      text r.personName bold
+      text "Total {r.total} h"
+      text "Overtime {r.overtime} h" warning if r.overtime > 0 else muted
+    empty "No time logged"

@@ -1,0 +1,25 @@
+screen Stats
+  title "Team and stats"
+  data tickets: [Ticket] = GET /tickets
+  data team: [Person] = GET /people
+  grid 2
+    stat "Open" count(t in tickets where t.status == open) icon inbox
+    stat "Overdue" count(t in tickets where t.status == open and t.dueAt < now) danger icon clock
+    stat "New this week" count(t in tickets where t.createdAt > today - 7d) icon calendar
+    stat "Charged" sum(t in tickets: t.charge) as money success icon money
+  section "Due next" icon clock
+    list t in tickets where t.status == open sort t.dueAt limit 3 numbered -> go TicketDetail(t.id)
+      text t.subject bold
+      text "due {t.dueAt as ago}" small danger if t.dueAt < now else muted
+      empty "Nothing is due"
+  section "Unresolved tickets by agent"
+    bars p in team where p.role == agent sort p.name: p.name, count(t in tickets where t.assignee == p.id and t.status in [open, waiting])
+  section "People"
+    list p in team sort p.name
+      row spread
+        text p.name
+        badge p.role
+    form "Add person" -> POST /people
+      field name: Text "Name"
+      field email: Email "Email"
+      field role: agent | admin | customer "Role" = customer

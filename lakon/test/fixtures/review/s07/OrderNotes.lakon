@@ -1,0 +1,12 @@
+screen OrderNotes(id: Id)
+  title "Notes"
+  data order: Order = GET /orders/{id}
+  text order.notes
+  text "No notes" muted when order.notes == none
+  list t in order.tags
+    badge t
+    empty "No tags"
+  form "Save notes" -> PATCH /orders/{id} then refresh then toast "Saved"
+    field notes: Text? "Notes" = order.notes lines 6 max 1000
+    field dueOn: Date? "Due" = order.dueOn
+    field paid: Bool "Paid" = order.paid

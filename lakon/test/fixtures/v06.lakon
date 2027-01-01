@@ -1,0 +1,66 @@
+# `pick`, `date`, item fields and the answers of `require`.
+app "A"
+  home Main
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+
+type Court
+  id: Id
+  name: Text
+  open: Bool
+
+table courts: Court
+
+api GET /courts
+  allow anyone
+  return courts
+
+api GET /courts/{court}/day
+  allow anyone
+  input date: Date
+  return c in courts where c.id != court
+
+screen Main
+  data courts: [Court] = GET /courts
+  data slots: [Court] = GET /courts/{court}/day?date={date}
+  state court: Id
+  state date: Date = today
+  state due: Date? = none
+  state other: Id? = none
+  let wanted = court
+  pick court "Court" from c in courts where c.open sort c.name: c.name
+  pick other "Other" from c in courts: "{c.name}!"
+  date date "Day"
+  date due "Due"
+  text "No courts yet" when count(courts) == 0
+  text "Chosen {wanted}"
+  list s in slots where s.id != court
+    button "Book {s.name}" -> POST /book {court: court, day: date} then refresh then go Detail(court)
+
+screen Detail(id: Id)
+  data courts: [Court] = GET /courts
+  form "Save" -> POST /assign
+    field court: Id "Court" from c in courts: c.name required
+    field backup: Id? "Backup" from c in courts where c.open: c.name
+    field third: Id "Third" = id from c in courts: c.name
+    field same: Id "Same" from c in courts: c.name = id when third == id
+    text "For {court}"
+
+api POST /book
+  allow anyone
+  input court: Id
+  input day: Date
+  require day >= today else 400 "That day has passed"
+
+api POST /assign
+  allow anyone
+  input court: Id
+  input backup: Id?
+  input third: Id
+  input same: Id?

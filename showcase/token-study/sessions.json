@@ -1,0 +1,229 @@
+{ "generated": "extract.mjs",
+  "results": [
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "50af3efb513775962a925918a62f1a6e256cf650f769b2e55d254537a066ebdd",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 163
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "fcbdecc20f87058cc8d3084dc279d580f9e052133f326258954aa5c090bb1680",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 384
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "8b63cbd5fd7ceaf076953ec3ad884b93181d86c6f394cb23f520c238bf3c9345",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 177
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "81d19f2ab5a3d1c666fb51fd76f5111b2a22ba762dcd0eccbd2f874ec3ca472c",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 578
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "504476b80ac92c6ec0512a1d5a480f27379b695409356991a55b98bb83163ab5",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 167
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "ce6ed6297e7a5aea4d0bf4b218ecb485a5447966f27d5373f17d43f8a09db468",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 537
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "lockers",
+      "side": "lakon",
+      "suffix": "\n\nI haven't run this or checked it against a Lakon compiler.\n\n- **Sorting:** the list is sorted with the normal text sort, which ignores case. Because every label is uppercase, that gives plain alphabetical order.\n- **Competing claims:** the runtime handles requests one at a time and completely, so only one claim on a locker can succeed. Any later claim gets 409 with \"Already taken\".\n- **Screen behaviour:** the runtime provides loading, error with retry, refresh and scrolling by default, so there's no code for them. If a claim fails, the chain stops and shows the server's message. If it succeeds, the list reloads.\n- **Naming:** I called the screen's loaded list `available` instead of `lockers` so it doesn't clash with the table name.",
+      "replyHash": "aa8ae274f31840473586e10e77ffe80f395f2570888fa056204916627ca017dd",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 341
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "3081ecb8198e5e762bab342684137dff10451f829f6f7509858f1ce8a9b90695",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 608
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "cb098acf49ebf9f82aec84246ec4a38736f3921b44da9f0eb225bfa7710a9c8c",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 155
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "7611474160337401f46c5adb5ca4d62c1baca0dd22f731d6e87b25cc2d6ea400",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 464
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "a6db3f298f50d7891d60cdcd657003ae07417f41596188f56a1d7ef620ba616d",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 178
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "26f57386baf7471de2a74f70eeff8de49816753cf06dcbe33e3c9ebc696353ea",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 619
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "85820fdc2b6095a476c25792b4312c37d8962a91b779fe69f073cd4c3312b251",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 164
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "14bd853dd2ad59407471afb0a949b293c35c5b2db348a10a116c1443c0f3ed84",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 409
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "97fea6237e0ebbf3b506053019466c7804152a211a8c5c08a4d31c4767079420",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 187
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "b1483917adc233a94fa360dcb8323ba4d1c22f6464b5c2825c04fd4e356fa17c",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 556
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "1366049548a18e76dc42d3936cb5a5706dc98fe02a49b9008a7757a532f3d797",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 165
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "85f5a00278f5a12f13aba3e7c9851d0a2bdc97403d6b6f3f0b3d82edd71c37d1",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 393
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "9043c5ceef25c02dc8522cbb28e6cb0bdb73d2b54deb51b2c935cac07f05de1b",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 187
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "df7686313a2f5bf94f4cc55fb88c943bcb380163bc768f3808e9f7ecbba6affa",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 551
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "5953c40eb91a4730fb715136c841d0e70eaba04e22bdcc227d68a2658f049855",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 164
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "7036570bfa74ee7e2f16d57f50232028fb724c732485791cea656c9c167c88c0",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 417
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "f47947778bef01917a6d42c9c90556ff32ef0644696a21383b2020b599430a0a",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 179
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "cb8d4956bcf3eaa80859c39f97b3e260ead0ef4f7d9e8272ecbd0001e45e9348",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 544
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "reading",
+      "side": "lakon",
+      "replyHash": "9b108f5f100bb5d9cfe0a647020641d28a61756ad08fd5ce22149fcf9cdbd595",
+      "promptHash": "03f7dfa3b76edb52345dc737c9f09888cc04f3fc7fffd1fc56f68f3fde7c8794",
+      "entireReplyTokens": 159
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "reading",
+      "side": "ts",
+      "replyHash": "69d88f0d93592043b0f4c66929a0bf35001a01349b04ba8178253a0e22646eb4",
+      "promptHash": "df94993489f00d8f11f9f7e8ca40ab8d440d5b8357d1c0fffa4e12526c227b9d",
+      "entireReplyTokens": 380
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "lockers",
+      "side": "lakon",
+      "replyHash": "ad701655f640eff5ec01ede769a364ff7f139e006b1504cc6eff9ddffe60cc8f",
+      "promptHash": "937492c11995afa955c29c6059239b3388e2b46e8289c863725cbc41013479b4",
+      "entireReplyTokens": 179
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "lockers",
+      "side": "ts",
+      "replyHash": "36f8f0b9b66e6e7c5d2982bc48163a03585e831df360bd0d1d1dfbe68ceb7299",
+      "promptHash": "9628d3b45e5dea12236da429c3cb29424431df105e5d433643b3b3ba2e92cf9b",
+      "entireReplyTokens": 536
+    }
+  ]
+}

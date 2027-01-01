@@ -1,0 +1,53 @@
+app "Garden party"
+  tabs Event, Guests
+
+type Guest
+  id: Id
+  name: Text
+  email: Email
+  coming: yes | no | maybe
+  plusOnes: Number
+  diet: none | vegetarian | vegan
+  message: Text?
+  repliedAt: DateTime
+
+table guests: Guest
+
+api GET /guests
+  allow anyone
+  return g in guests sort g.repliedAt desc
+
+api POST /guests
+  allow anyone
+  input name: Text max 80
+  input email: Email
+  input coming: yes | no | maybe
+  input plusOnes: Number = 0 min 0 max 4
+  input diet: none | vegetarian | vegan = none
+  input message: Text? max 500
+  require count(g in guests where g.email == email) == 0 else "You already replied"
+  add guest: Guest = {name: name, email: email, coming: coming, plusOnes: plusOnes, diet: diet, message: message, repliedAt: now}
+  return guest
+
+screen Event
+  title "Garden party"
+  text "Saturday 6 June, 2pm" heading
+  form "Reply" -> POST /guests then toast "Thank you" then go Guests
+    field name: Text "Your name" required max 80
+    field email: Email "Email" required
+    field coming: yes | no | maybe "Are you coming?" = yes
+    field plusOnes: Number "Extra guests" = 0 required min 0 max 4 when coming != no
+    field message: Text? "Message" lines 3 max 500
+
+screen Guests
+  title "Guests"
+  data guests: [Guest] = GET /guests
+  let coming = g in guests where g.coming == yes
+  grid 2
+    stat "Coming" count(coming) + sum(g in coming: g.plusOnes) success
+    stat "Maybe" count(g in guests where g.coming == maybe) warning
+  list g in guests
+    row spread
+      text g.name
+      badge g.coming success if g.coming == yes else danger if g.coming == no else warning
+    text g.message muted when g.message != none

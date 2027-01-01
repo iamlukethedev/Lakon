@@ -1,0 +1,20 @@
+screen Stock
+  title "Stock"
+  data items: [Item] = GET /items
+  state lowOnly: Bool = false
+  state sortBy: name | price = name
+  let low = i in items where i.quantity < 5
+  toggle lowOnly "Low stock only"
+  select sortBy "Sort by"
+  section "By name" when sortBy == name
+    list i in items where not lowOnly or i.quantity < 5 sort i.name
+      row spread
+        text i.name
+        text i.quantity danger if i.quantity == 0 else warning if i.quantity < 5 else success
+  section "By price" when sortBy == price
+    list i in items where not lowOnly or i.quantity < 5 sort i.price desc
+      row spread
+        text i.name
+        text i.price as money
+  text "{count(low)} low" warning when count(low) > 0
+  text "Value: {sum(i in items: i.price * i.quantity) as money}"

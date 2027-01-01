@@ -1,0 +1,68 @@
+type Shoutout
+  id: Id
+  fromId: Id
+  fromName: Text
+  toName: Text
+  message: Text
+  value: teamwork | kindness | effort
+  createdAt: DateTime
+  hidden: Bool
+
+type TallyRow
+  toName: Text
+  count: Number
+
+table shoutouts: Shoutout
+
+api GET /shoutouts
+  allow signedIn
+  input value: teamwork | kindness | effort?
+  return s in shoutouts where not s.hidden and (value == none or s.value == value) sort s.createdAt desc
+
+api POST /shoutouts
+  allow signedIn
+  input toName: Text max 80
+  input message: Text min 10 max 280
+  input value: teamwork | kindness | effort
+  require lower(toName) != lower(user.name) else "You cannot praise yourself"
+  require count(s in shoutouts where s.fromId == user.id and s.createdAt == today) < 3 else "Only 3 shout-outs a day"
+  add shoutout: Shoutout = {fromId: user.id, fromName: user.name, toName: toName, message: message, value: value, createdAt: now, hidden: false}
+  return shoutout
+
+api POST /shoutouts/{id}/hide
+  allow manager
+  load shoutout: Shoutout = id
+  require not shoutout.hidden else "Already hidden"
+  set shoutout.hidden = true
+  return shoutout
+
+api GET /shoutouts/tally
+  allow manager
+  let recent = s in shoutouts where not s.hidden and year(s.createdAt) == year(today) and month(s.createdAt) == month(today)
+  let names = unique(s in recent: lower(s.toName))
+  let rows = n in names: {toName: first(r in recent where lower(r.toName) == n sort r.createdAt desc).toName ?? n, count: count(r in recent where lower(r.toName) == n)}
+  return (t in rows sort t.count desc, t.toName) as TallyRow
+
+screen Wall
+  title "Wall"
+  state value: teamwork | kindness | effort? = none
+  data posts: [Shoutout] = GET /shoutouts?value={value}
+  data tally: [TallyRow] = GET /shoutouts/tally when user.role == manager
+  select value "Value"
+  list p in posts
+    card
+      text "{p.fromName} to {p.toName}" bold
+      badge p.value
+      text p.message
+      button "Hide" danger when user.role == manager -> POST /shoutouts/{p.id}/hide
+    empty "No shout-outs yet"
+  form "Add" -> POST /shoutouts
+    field toName: Text "To" required max 80
+    field message: Text "Message" required min 10 max 280 lines 4
+    field value: teamwork | kindness | effort "Value" = teamwork
+  section "This month" when user.role == manager
+    list t in tally
+      row spread
+        text t.toName
+        text t.count
+      empty "None this month"

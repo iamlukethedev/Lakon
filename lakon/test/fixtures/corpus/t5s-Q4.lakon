@@ -1,0 +1,155 @@
+type Idea
+  id: Id
+  authorId: Id
+  title: Text max 80
+  body: Text min 10 max 500
+  private: Bool
+  status: new | planned | declined | done
+  reason: Text? max 200
+  createdAt: DateTime
+
+type Vote
+  id: Id
+  idea: Id
+  personId: Id
+
+type Comment
+  id: Id
+  idea: Id
+  text: Text max 300
+  createdAt: DateTime
+
+type IdeaView
+  id: Id
+  authorId: Id
+  title: Text
+  body: Text
+  private: Bool
+  status: new | planned | declined | done
+  reason: Text?
+  createdAt: DateTime
+  votes: Number
+  voted: Bool
+
+type IdeaDetail
+  id: Id
+  authorId: Id
+  title: Text
+  body: Text
+  private: Bool
+  status: new | planned | declined | done
+  reason: Text?
+  createdAt: DateTime
+  votes: Number
+  voted: Bool
+  comments: [Comment]
+
+table ideas: Idea
+table votes: Vote
+table comments: Comment
+
+api GET /ideas
+  allow member, committee
+  input status: new | planned | declined | done?
+  return i in ideas where (not i.private or i.authorId == user.id or user.role == committee) and (status == none or i.status == status) sort count(v in votes where v.idea == i.id) desc, i.createdAt desc: {id: i.id, authorId: i.authorId, title: i.title, body: i.body, private: i.private, status: i.status, reason: i.reason, createdAt: i.createdAt, votes: count(v in votes where v.idea == i.id), voted: any(v in votes where v.idea == i.id and v.personId == user.id)} as IdeaView
+
+api GET /ideas/{id}
+  allow member, committee
+  load idea: Idea = id
+  require not idea.private or idea.authorId == user.id or user.role == committee else 404 "Not found"
+  return {id: idea.id, authorId: idea.authorId, title: idea.title, body: idea.body, private: idea.private, status: idea.status, reason: idea.reason, createdAt: idea.createdAt, votes: count(v in votes where v.idea == idea.id), voted: any(v in votes where v.idea == idea.id and v.personId == user.id), comments: c in comments where c.idea == idea.id sort c.createdAt} as IdeaDetail
+
+api POST /ideas
+  allow member
+  input title: Text max 80
+  input body: Text min 10 max 500
+  input private: Bool
+  require not any(i in ideas where lower(i.title) == lower(title) and i.status in [new, planned]) else "Title already used"
+  require count(i in ideas where i.authorId == user.id and i.status == new) < 5 else "Too many open ideas"
+  add idea: Idea = {authorId: user.id, title: title, body: body, private: private, status: new, createdAt: now}
+  return idea
+
+api POST /ideas/{id}/vote
+  allow member
+  load idea: Idea = id
+  require not idea.private or idea.authorId == user.id else 404 "Not found"
+  require idea.status == new else "Voting is closed"
+  require idea.authorId != user.id else "Your own idea"
+  require not any(v in votes where v.idea == idea.id and v.personId == user.id) else "Already voted"
+  add vote: Vote = {idea: idea.id, personId: user.id}
+
+api POST /ideas/{id}/unvote
+  allow member
+  load idea: Idea = id
+  require not idea.private or idea.authorId == user.id else 404 "Not found"
+  require idea.status == new else "Voting is closed"
+  require any(v in votes where v.idea == idea.id and v.personId == user.id) else "Not voted"
+  remove v in votes where v.idea == idea.id and v.personId == user.id
+
+api POST /ideas/{id}/comments
+  allow member, committee
+  # checked by hand so that a hidden idea answers 404 before a bad text answers 400
+  input text: Text?
+  load idea: Idea = id
+  require not idea.private or idea.authorId == user.id or user.role == committee else 404 "Not found"
+  require text != none else 400 "Text is required"
+  require length(text ?? "") <= 300 else 400 "Text is too long"
+  require idea.status not in [declined, done] else "Idea is closed"
+  add comment: Comment = {idea: idea.id, text: text ?? "", createdAt: now}
+  return comment
+
+api POST /ideas/{id}/status
+  allow committee
+  input status: planned | declined | done
+  input reason: Text? max 200
+  load idea: Idea = id
+  require status != declined or reason != none else 400 "Reason is required"
+  require (idea.status == new and status in [planned, declined]) or (idea.status == planned and status in [declined, done]) else "Not allowed"
+  set idea.status = status
+  set idea.reason = reason if status == declined else none
+  return idea
+
+screen Ideas
+  title "Ideas"
+  data ideas: [IdeaView] = GET /ideas?status={filter}
+  state filter: new | planned | declined | done? = none
+  select filter "Status"
+  list i in ideas -> go Idea(i.id)
+    card
+      text i.title bold
+      row spread
+        text "{i.votes} votes"
+        badge i.status
+        badge "Private" warning when i.private
+    empty "No ideas yet"
+  section "Add an idea" when user.role == member
+    form "Add" -> POST /ideas
+      field title: Text "Title" required
+      field body: Text "Body" required lines 4
+      field private: Bool "Private" = false
+
+screen Idea(id: Id)
+  title "Idea"
+  data idea: IdeaDetail = GET /ideas/{id}
+  state declining: Bool = false
+  text idea.title title
+  text idea.body
+  badge idea.status
+  text "{idea.votes} votes"
+  text "Declined: {idea.reason}" danger when idea.status == declined
+  button "Vote" -> POST /ideas/{id}/vote when user.role == member and idea.status == new and idea.authorId != user.id and idea.voted == false
+  button "Remove vote" -> POST /ideas/{id}/unvote when user.role == member and idea.status == new and idea.authorId != user.id and idea.voted == true
+  row when user.role == committee
+    button "Plan" -> POST /ideas/{id}/status {status: planned} then set declining = false when idea.status == new
+    button "Decline" danger -> set declining = true when idea.status in [new, planned]
+    button "Done" -> POST /ideas/{id}/status {status: done} then set declining = false when idea.status == planned
+  card when user.role == committee and declining and idea.status in [new, planned]
+    form "Decline" -> POST /ideas/{id}/status {status: declined, reason: reason} then set declining = false
+      field reason: Text "Reason" required max 200
+  section "Comments"
+    list c in idea.comments
+      text c.text
+      empty "No comments"
+  column when idea.status in [new, planned]
+    form "Comment" -> POST /ideas/{id}/comments
+      field text: Text "Comment" required max 300

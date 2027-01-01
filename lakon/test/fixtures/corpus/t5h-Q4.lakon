@@ -1,0 +1,154 @@
+type Idea
+  id: Id
+  authorId: Id
+  title: Text max 80
+  body: Text max 500
+  private: Bool
+  status: new | planned | declined | done
+  reason: Text? max 200
+  votes: Number
+  createdAt: DateTime
+
+type Vote
+  id: Id
+  idea: Id
+  personId: Id
+
+type Comment
+  id: Id
+  idea: Id
+  authorId: Id
+  text: Text max 300
+  createdAt: DateTime
+
+type IdeaCard
+  id: Id
+  authorId: Id
+  title: Text
+  body: Text
+  private: Bool
+  status: new | planned | declined | done
+  reason: Text?
+  votes: Number
+  voted: Bool
+
+type IdeaDetail
+  id: Id
+  authorId: Id
+  title: Text
+  body: Text
+  private: Bool
+  status: new | planned | declined | done
+  reason: Text?
+  votes: Number
+  voted: Bool
+  comments: [Comment]
+
+table ideas: Idea
+table votes: Vote
+table comments: Comment
+
+api GET /ideas
+  allow member, committee
+  input status: new | planned | declined | done?
+  return i in ideas where (i.private == false or i.authorId == user.id or user.role == committee) and (status == none or i.status == status) sort i.votes desc, i.createdAt desc: {id: i.id, authorId: i.authorId, title: i.title, body: i.body, private: i.private, status: i.status, reason: i.reason, votes: i.votes, voted: any(v in votes where v.idea == i.id and v.personId == user.id)} as IdeaCard
+
+api GET /ideas/{id}
+  allow member, committee
+  load idea: Idea = id
+  require (not idea.private or idea.authorId == user.id or user.role == committee) else 404 "Idea not found"
+  return {id: idea.id, authorId: idea.authorId, title: idea.title, body: idea.body, private: idea.private, status: idea.status, reason: idea.reason, votes: idea.votes, voted: any(v in votes where v.idea == idea.id and v.personId == user.id), comments: [c in comments where c.idea == idea.id sort c.createdAt]} as IdeaDetail
+
+api POST /ideas
+  allow member
+  input title: Text max 80
+  input body: Text min 10 max 500
+  input private: Bool = false
+  require not any(i in ideas where lower(i.title) == lower(title) and (i.status == new or i.status == planned)) else "Title already used"
+  require count(i in ideas where i.authorId == user.id and i.status == new) < 5 else "Too many open ideas"
+  add idea: Idea = {authorId: user.id, title: title, body: body, private: private, status: new, reason: none, votes: 0, createdAt: now}
+  return idea
+
+api POST /ideas/{id}/vote
+  allow member
+  load idea: Idea = id
+  require (not idea.private or idea.authorId == user.id) else 404 "Idea not found"
+  require idea.status == new else "Voting is closed"
+  require idea.authorId != user.id else "Your own idea"
+  require not any(v in votes where v.idea == id and v.personId == user.id) else "Already voted"
+  add vote: Vote = {idea: id, personId: user.id}
+  set idea.votes = idea.votes + 1
+
+api POST /ideas/{id}/unvote
+  allow member
+  load idea: Idea = id
+  require (not idea.private or idea.authorId == user.id) else 404 "Idea not found"
+  require idea.status == new else "Voting is closed"
+  require any(v in votes where v.idea == id and v.personId == user.id) else "Not voted"
+  for v in votes where v.idea == id and v.personId == user.id
+    remove v
+  set idea.votes = idea.votes - 1
+
+api POST /ideas/{id}/comments
+  allow member, committee
+  input text: Text max 300
+  load idea: Idea = id
+  require (not idea.private or idea.authorId == user.id or user.role == committee) else 404 "Idea not found"
+  require idea.status != declined and idea.status != done else "Idea is closed"
+  add comment: Comment = {idea: id, authorId: user.id, text: text, createdAt: now}
+  return comment
+
+api POST /ideas/{id}/status
+  allow committee
+  input status: planned | declined | done
+  input reason: Text? max 200
+  load idea: Idea = id
+  require status != declined or reason != none else 400 "Reason is required"
+  require (idea.status == new and status != done) or (idea.status == planned and status != planned) else "Not allowed"
+  set idea.status = status
+  set idea.reason = reason if status == declined else none
+
+screen Ideas
+  title "Ideas"
+  state filter: new | planned | declined | done? = none
+  data board: [IdeaCard] = GET /ideas?status={filter}
+  select filter "Status"
+  section "New idea" when user.role == member
+    form "Add idea" -> POST /ideas then toast "Idea added"
+      field title: Text "Title"
+      field body: Text "Body" lines 4
+      field private: Bool "Private" = false
+  list i in board -> go Idea(i.id)
+    row spread
+      text i.title bold
+      text "{i.votes} votes" muted
+    row spread
+      badge i.status
+      text "Private" warning when i.private
+    empty "No ideas yet"
+
+screen Idea(id: Id)
+  title "Idea"
+  data idea: IdeaDetail = GET /ideas/{id}
+  text idea.title heading
+  text idea.body
+  row
+    badge idea.status
+    text "{idea.votes} votes" muted
+  text "Declined: {idea.reason}" danger when idea.status == declined
+  button "Vote" when user.role == member and idea.status == new and idea.authorId != user.id and idea.voted == false -> POST /ideas/{id}/vote
+  button "Remove vote" when user.role == member and idea.status == new and idea.authorId != user.id and idea.voted -> POST /ideas/{id}/unvote
+  section "Comments"
+    list c in idea.comments
+      text c.text
+      text c.createdAt as datetime muted
+      empty "No comments"
+  section "Add a comment" when idea.status != declined and idea.status != done
+    form "Send" -> POST /ideas/{id}/comments then toast "Comment added"
+      field text: Text "Comment"
+  section "Moderate" when user.role == committee
+    button "Plan" when idea.status == new -> POST /ideas/{id}/status {status: planned}
+    button "Done" when idea.status == planned -> POST /ideas/{id}/status {status: done}
+    section "Decline" when idea.status == new or idea.status == planned
+      form "Decline" -> POST /ideas/{id}/status {status: declined, reason: reason} then toast "Idea declined"
+        field reason: Text "Reason" required max 200

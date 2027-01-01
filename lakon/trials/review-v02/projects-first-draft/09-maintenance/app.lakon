@@ -1,0 +1,120 @@
+app "Building repairs"
+  tabs Repairs, Report, Account
+  users people: Person
+
+type Person
+  id: Id
+  name: Text
+  email: Email
+  role: tenant | engineer | manager
+  phone: Text?
+
+type Repair
+  id: Id
+  title: Text
+  detail: Text?
+  urgency: low | normal | emergency
+  status: open | assigned | waitingForParts | fixed
+  tenantId: Id
+  engineerId: Id?
+  cost: Money?
+  reportedAt: DateTime
+  fixedAt: DateTime?
+
+table people: Person
+table repairs: Repair
+
+api GET /repairs
+  allow signedIn
+  return r in repairs where user.role == manager or r.tenantId == user.id or r.engineerId == user.id sort r.status == fixed, r.urgency, r.reportedAt
+
+api GET /repairs/{id}
+  allow signedIn
+  load repair: Repair = id
+  require user.role == manager or repair.tenantId == user.id or repair.engineerId == user.id else "Not your repair"
+  return repair
+
+api GET /engineers
+  allow manager
+  return p in people where p.role == engineer
+
+api POST /repairs
+  allow tenant, manager
+  input title: Text max 100
+  input detail: Text?
+  input urgency: low | normal | emergency = normal
+  add repair: Repair = {title: title, detail: detail, urgency: urgency, status: open, tenantId: user.id, reportedAt: now}
+  run escalate(repair) when urgency == emergency
+  return repair
+
+api POST /repairs/{id}/assign
+  allow manager
+  input engineerId: Id
+  load repair: Repair = id
+  load engineer: Person = engineerId
+  require engineer.role == engineer else "{engineer.name} is not an engineer"
+  require repair.status != fixed else "Already fixed"
+  set repair.engineerId = engineer.id
+  set repair.status = assigned
+  run tell(repair, engineer)
+  return repair
+
+api POST /repairs/{id}/fix
+  allow engineer
+  input cost: Money? min 0
+  load repair: Repair = id
+  require repair.engineerId == user.id else "Not assigned to you"
+  set repair.status = fixed
+  set repair.cost = cost
+  set repair.fixedAt = now
+  return repair
+
+flow tell(repair: Repair, engineer: Person)
+  send email to engineer.email "New job" "{repair.title} ({repair.urgency})" retry 2
+
+flow escalate(repair: Repair)
+  wait 1h
+  ask manager "{repair.title} has been open for {repair.reportedAt as ago}. Call an outside contractor?" when repair.status == open
+  set repair.status = waitingForParts when repair.status == open
+
+screen Repairs
+  title "Repairs"
+  data repairs: [Repair] = GET /repairs
+  state showFixed: Bool = false
+  toggle showFixed "Show fixed"
+  let shown = r in repairs where showFixed or r.status != fixed
+  list r in shown -> go RepairDetail(r.id)
+    row spread
+      text r.title bold
+      badge r.urgency danger if r.urgency == emergency else muted
+    text "{r.status}, reported {r.reportedAt as ago}" small muted
+    empty "Nothing to fix"
+  button "Report a problem" when user.role != engineer -> go Report
+
+screen Report
+  title "Report a problem"
+  form "Send" -> POST /repairs then toast "Reported" then go Repairs
+    field title: Text "What is wrong?" required max 100
+    field detail: Text? "More detail" lines 4
+    field urgency: low | normal | emergency "How urgent?" = normal
+
+screen RepairDetail(id: Id)
+  title repair.title
+  data repair: Repair = GET /repairs/{id}
+  text repair.detail
+  text "Open {now - repair.reportedAt}" when repair.status != fixed
+  text "Cost {repair.cost as money}" when repair.cost != none
+  button "Assign" when user.role == manager and repair.status != fixed -> go Assign(id)
+  form "Mark fixed" -> POST /repairs/{id}/fix then refresh when user.role == engineer and repair.status == assigned
+    field cost: Money? "Cost" min 0
+
+screen Assign(id: Id)
+  title "Choose an engineer"
+  data engineers: [Person] = GET /engineers
+  list e in engineers -> POST /repairs/{id}/assign {engineerId: e.id} then toast "Assigned to {e.name}" then back
+    text e.name
+    empty "No engineers"
+
+screen Account
+  title "Account"
+  button "Sign out" -> signOut

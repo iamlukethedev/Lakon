@@ -1,0 +1,11 @@
+app "Practice"
+  tabs CourtDay, MyBookings
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: member | admin
+
+table people: Person

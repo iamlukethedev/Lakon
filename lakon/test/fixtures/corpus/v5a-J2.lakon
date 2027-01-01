@@ -1,0 +1,148 @@
+type Equipment
+  id: Id
+  name: Text max 60
+  total: Number whole min 1 max 100
+  lateFee: Money min 0 max 20
+
+type Loan
+  id: Id
+  personId: Id
+  dueOn: Date
+  createdAt: DateTime
+
+type LoanLine
+  id: Id
+  loan: Id
+  kit: Id
+  quantity: Number whole min 1 max 10
+  out: Number whole min 0 max 10
+  fee: Money
+
+type RequestedLine
+  kitId: Id
+  quantity: Number whole min 1 max 10
+
+type AvailableKit
+  id: Id
+  name: Text
+  total: Number
+  lateFee: Money
+  free: Number
+
+type LoanLineReply
+  id: Id
+  kitId: Id
+  name: Text
+  quantity: Number
+  out: Number
+  fee: Money
+
+type LoanReply
+  id: Id
+  personId: Id
+  dueOn: Date
+  lines: [LoanLineReply]
+  fees: Money
+  state: returned | overdue | open
+
+table equipment: Equipment
+table loans: Loan
+table loanLines: LoanLine
+
+api GET /kit
+  allow member, keeper
+  return k in equipment sort k.name: {id: k.id, name: k.name, total: k.total, lateFee: k.lateFee, free: k.total - sum(l in loanLines where l.kit == k.id: l.out)} as AvailableKit
+
+api POST /kit
+  allow keeper
+  input name: Text max 60
+  input total: Number whole min 1 max 100
+  input lateFee: Money min 0 max 20
+  require not any(k in equipment where lower(k.name) == lower(name)) else "Name already used"
+  add item: Equipment = {name: name, total: total, lateFee: lateFee}
+  return {id: item.id, name: item.name, total: item.total, lateFee: item.lateFee, free: item.total} as AvailableKit
+
+api POST /loans
+  allow member
+  input dueOn: Date
+  input lines: [RequestedLine] min 1 max 5
+  require count(unique(r in lines: r.kitId)) == count(lines) else 400 "Repeated kitId"
+  for r in lines
+    load item: Equipment = r.kitId
+  require dueOn >= today else "Date has passed"
+  for r in lines
+    load item: Equipment = r.kitId
+    let free = item.total - sum(l in loanLines where l.kit == item.id: l.out)
+    require r.quantity <= free else "Not enough {item.name}"
+  add loan: Loan = {personId: user.id, dueOn: dueOn, createdAt: now}
+  for r in lines
+    add line: LoanLine = {loan: loan.id, kit: r.kitId, quantity: r.quantity, out: r.quantity, fee: 0}
+  let savedLines = l in loanLines where l.loan == loan.id: {id: l.id, kitId: l.kit, name: first(k in equipment where k.id == l.kit).name ?? "", quantity: l.quantity, out: l.out, fee: l.fee}
+  return {id: loan.id, personId: loan.personId, dueOn: loan.dueOn, lines: savedLines, fees: sum(l in savedLines: l.fee), state: open} as LoanReply
+
+api POST /loans/{id}/return
+  allow keeper
+  load loan: Loan = id
+  input lines: [RequestedLine] min 1 max 5
+  require count(unique(r in lines: r.kitId)) == count(lines) else 400 "Repeated kitId"
+  for r in lines
+    load item: Equipment = r.kitId
+  require any(l in loanLines where l.loan == loan.id and l.out > 0) else "Nothing to return"
+  for r in lines
+    let existing = first(l in loanLines where l.loan == loan.id and l.kit == r.kitId)
+    require existing != none else "Too many returned"
+    require r.quantity <= existing.out else "Too many returned"
+  let lateDays = max(0, days(loan.dueOn, today))
+  for r in lines
+    load item: Equipment = r.kitId
+    let line = first(l in loanLines where l.loan == loan.id and l.kit == r.kitId)
+    require line != none else "Too many returned"
+    set line.out = line.out - r.quantity
+    set line.fee = line.fee + item.lateFee * r.quantity * lateDays
+  let savedLines = l in loanLines where l.loan == loan.id: {id: l.id, kitId: l.kit, name: first(k in equipment where k.id == l.kit).name ?? "", quantity: l.quantity, out: l.out, fee: l.fee}
+  let remaining = sum(l in savedLines: l.out)
+  return {id: loan.id, personId: loan.personId, dueOn: loan.dueOn, lines: savedLines, fees: sum(l in savedLines: l.fee), state: returned if remaining == 0 else overdue if loan.dueOn < today else open} as LoanReply
+
+api GET /loans
+  allow member, keeper
+  return loan in loans where user.role == keeper or loan.personId == user.id sort loan.dueOn, loan.createdAt: {id: loan.id, personId: loan.personId, dueOn: loan.dueOn, lines: (l in loanLines where l.loan == loan.id: {id: l.id, kitId: l.kit, name: first(k in equipment where k.id == l.kit).name ?? "", quantity: l.quantity, out: l.out, fee: l.fee}), fees: sum(l in loanLines where l.loan == loan.id: l.fee), state: returned if not any(l in loanLines where l.loan == loan.id and l.out > 0) else overdue if loan.dueOn < today else open} as LoanReply
+
+screen Kit
+  title "Kit"
+  data items: [AvailableKit] = GET /kit
+  text "No kit" muted when count(items) == 0
+  column when user.role == member and count(items) > 0
+    form "Borrow" -> POST /loans {dueOn: dueOn, lines: (r in selections where (r.quantity ?? 0) > 0: {kitId: r.kitId, quantity: r.quantity ?? 0})}
+      rows selections from k in items: "{k.name} — {k.free} of {k.total} free"
+        field kitId: Id = k.id
+        field quantity: Number? "Quantity" min 0 max 10 whole
+      field dueOn: Date "Due on" = today required
+  column when user.role == keeper
+    list k in items
+      card
+        text k.name bold
+        text "{k.free} of {k.total} free"
+        text "Late fee: {k.lateFee as money} per unit per day" muted
+    section "Add kit"
+      form "Add" -> POST /kit
+        field name: Text "Name" required max 60
+        field total: Number "Total" required whole min 1 max 100
+        field lateFee: Money "Late fee per unit per day" required min 0 max 20
+
+screen Loans
+  title "Loans"
+  data records: [LoanReply] = GET /loans
+  list loan in records
+    card
+      row spread
+        text "Due {loan.dueOn as date}" bold
+        badge loan.state danger if loan.state == overdue else success if loan.state == returned else muted
+      list l in loan.lines where user.role == member or l.out == 0
+        text "{l.name}: {l.out} of {l.quantity} out"
+      text "Fees: {loan.fees as money}" bold
+      column when user.role == keeper and loan.state != returned
+        form "Return" -> POST /loans/{loan.id}/return {lines: (r in returns where (r.quantity ?? 0) > 0: {kitId: r.kitId, quantity: r.quantity ?? 0})}
+          rows returns from l in loan.lines where l.out > 0: "{l.name}: {l.out} of {l.quantity} out"
+            field kitId: Id = l.kitId
+            field quantity: Number? "Quantity to return" min 0 max 10 whole
+    empty "No loans"

@@ -1,0 +1,14 @@
+screen Search
+  title "Search"
+  state term: Text = ""
+  data results: [Order] = GET /search?q={term}
+  search term "Search everything"
+  list r in results -> go Result(r.id)
+    text r.customer
+    empty "No results for \"{term}\""
+
+screen Result(id: Id)
+  title "Result"
+  data order: Order = GET /orders/{id}
+  text order.customer heading
+  text "Contact: {order.email}"

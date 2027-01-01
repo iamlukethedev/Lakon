@@ -1,0 +1,87 @@
+{
+  "name": "app",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@react-native-community/datetimepicker": "9.2.1",
+    "@react-navigation/bottom-tabs": "^7.24.0",
+    "@react-navigation/elements": "^2.9.49",
+    "@react-navigation/native": "^7.5.5",
+    "@react-navigation/native-stack": "^7.22.0",
+    "@types/react-dom": "~19.3.0",
+    "expo": "~58.1.5",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
+    "expo-secure-store": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4"
+  },
+  "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "30.0.0",
+    "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
+    "jest": "~30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
+    "jest-expo": "~58.0.18",
+    "test-renderer": "^1.3.4",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start --port 8082",
+    "android": "expo start --port 8082 --android",
+    "ios": "expo start --port 8082 --ios",
+    "web": "expo start --port 8082 --web",
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "mock": "node mock/server.mjs",
+    "lakon": "node ../lakon/src/cli.ts build ../lakon/examples --out src/lakon/generated --server-out ../lakon/.server && node ../lakon/src/cli.ts build ../lakon/test/fixtures/behaviour --out src/lakon/_behaviour && node ../lakon/src/cli.ts build ../lakon/test/fixtures/served --out src/lakon/_served --server-out ../lakon/.served && node ../lakon/src/cli.ts build ../lakon/examples/helpdesk --out src/lakon/_helpdesk --server-out ../lakon/.helpdesk && node ../lakon/src/cli.ts build ../lakon/test/fixtures/clock --out src/lakon/_clock --server-out ../lakon/.clock",
+    "lint": "expo lint"
+  },
+  "private": true,
+  "jest": {
+    "projects": [
+      {
+        "displayName": "native",
+        "preset": "jest-expo",
+        "globalSetup": "<rootDir>/test-utils/globalSetup.js",
+        "testPathIgnorePatterns": [
+          "/node_modules/",
+          "/web-tests/"
+        ]
+      },
+      {
+        "displayName": "web",
+        "preset": "jest-expo/web",
+        "globalSetup": "<rootDir>/test-utils/globalSetup.js",
+        "testMatch": [
+          "<rootDir>/web-tests/**/*-test.tsx"
+        ],
+        "moduleNameMapper": {
+          "^@react-native/assets-registry/registry$": "react-native-web/asset-registry"
+        }
+      }
+    ]
+  },
+  "overrides": {
+    "react-native-svg": {
+      "css-select": "7.0.0"
+    },
+    "@expo/fingerprint": {
+      "minimatch": "11.0.33"
+    },
+    "test-exclude@7": {
+      "minimatch": "11.0.33"
+    },
+    "glob@>=9": "15.0.21",
+    "parse5": "8.1.1"
+  }
+}

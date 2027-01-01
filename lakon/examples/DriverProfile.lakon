@@ -1,0 +1,17 @@
+screen DriverProfile(id: Id)
+  title "Driver"
+  data driver: Driver = GET /drivers/{id}
+  data deliveries: [Delivery] = GET /drivers/{id}/deliveries
+  let active = d in deliveries where d.status in [pending, onRoute] sort d.dueAt
+  text driver.name heading
+  text driver.vehicle
+  badge "Available" success when driver.available
+  badge "Off duty" muted when not driver.available
+  button "Go off duty" when driver.available -> PATCH /drivers/{id} {available: false}
+  button "Go on duty" when not driver.available -> PATCH /drivers/{id} {available: true}
+  section "{count(active)} active deliveries"
+    list d in active
+      row spread
+        text d.customer
+        text d.dueAt as datetime
+      empty "No active deliveries"

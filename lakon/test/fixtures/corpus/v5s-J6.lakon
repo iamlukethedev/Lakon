@@ -1,0 +1,109 @@
+type Request
+  id: Id
+  personId: Id
+  name: Text max 80
+  email: Email
+  from: Date
+  to: Date
+  status: pending | approved | refused
+  createdAt: DateTime
+
+type Holiday
+  id: Id
+  day: Date
+  name: Text max 60
+
+type LeaveRow
+  id: Id
+  personId: Id
+  name: Text
+  email: Email
+  from: Date
+  to: Date
+  status: pending | approved | refused
+  days: Number
+
+type Balance
+  left: Number
+
+table requests: Request
+table holidays: Holiday
+
+api POST /holidays
+  allow manager
+  input day: Date
+  input name: Text max 60
+  require not any(h in holidays where h.day == day) else "Already a holiday"
+  add holiday: Holiday = {day: day, name: name}
+  return holiday
+
+api POST /leave
+  allow staff
+  input name: Text max 80
+  input email: Email
+  input from: Date
+  input to: Date
+  require to >= from else 400 "To is before from"
+  require from >= today else "Date has passed"
+  require year(from) == year(to) else "Split at the year end"
+  let off = h in holidays: h.day
+  let working = n in range(0, days(from, to)) where weekday(from + (n * 1d)) <= 5 and (from + (n * 1d)) not in off: from + (n * 1d)
+  require count(working) > 0 else "No working days"
+  require not any(r in requests where r.personId == user.id and r.status in [pending, approved] and r.from <= to and r.to >= from) else "Overlaps your leave"
+  let taken = sum(r in requests where r.personId == user.id and r.status in [pending, approved] and year(r.from) == year(from): count(n in range(0, days(r.from, r.to)) where weekday(r.from + (n * 1d)) <= 5 and (r.from + (n * 1d)) not in off))
+  require count(working) <= 25 - taken else "Not enough days left"
+  add request: Request = {personId: user.id, name: name, email: email, from: from, to: to, status: pending, createdAt: now}
+  return request
+
+api POST /leave/{id}/decide
+  allow manager
+  load request: Request = id
+  input approve: Bool
+  require request.status == pending else "Not pending"
+  let off = h in holidays: h.day
+  let full = n in range(0, days(request.from, request.to)) where weekday(request.from + (n * 1d)) <= 5 and (request.from + (n * 1d)) not in off and count(unique(r in requests where r.status == approved and r.personId != request.personId and r.from <= request.from + (n * 1d) and r.to >= request.from + (n * 1d): r.personId)) >= 2: request.from + (n * 1d)
+  require count(full) == 0 else "Team is full on {first(full) as iso}" when approve
+  set request.status = approved when approve
+  set request.status = refused when not approve
+  run notifyDecision(request)
+  return request
+
+api GET /leave
+  allow staff, manager
+  let off = h in holidays: h.day
+  return r in requests where user.role == manager or r.personId == user.id sort r.from, r.name, r.createdAt: {id: r.id, personId: r.personId, name: r.name, email: r.email, from: r.from, to: r.to, status: r.status, days: count(n in range(0, days(r.from, r.to)) where weekday(r.from + (n * 1d)) <= 5 and (r.from + (n * 1d)) not in off)} as LeaveRow
+
+api GET /leave/balance
+  allow staff
+  let off = h in holidays: h.day
+  let taken = sum(r in requests where r.personId == user.id and r.status in [pending, approved] and year(r.from) == year(today): count(n in range(0, days(r.from, r.to)) where weekday(r.from + (n * 1d)) <= 5 and (r.from + (n * 1d)) not in off))
+  return {left: 25 - taken}
+
+flow notifyDecision(request: Request)
+  send email to request.email "Leave from {request.from as iso}: {request.status as word}" "Your leave from {request.from as iso} to {request.to as iso} was {request.status as word}."
+
+screen Leave
+  title "Leave"
+  data leave: [LeaveRow] = GET /leave
+  data balance: Balance = GET /leave/balance when user.role == staff
+  text "Days left: {balance.left}" bold when user.role == staff
+  list r in leave
+    card
+      text r.name bold when user.role == manager
+      text "{r.from} to {r.to}"
+      text "Days: {r.days}"
+      badge r.status success if r.status == approved else danger if r.status == refused else warning
+      row when user.role == manager and r.status == pending
+        button "Approve" -> POST /leave/{r.id}/decide {approve: true}
+        button "Refuse" danger -> POST /leave/{r.id}/decide {approve: false}
+    empty "No leave"
+  section "Request leave" when user.role == staff
+    form "Request leave" -> POST /leave
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field from: Date "From" required
+      field to: Date "To" required
+  section "Add holiday" when user.role == manager
+    form "Add holiday" -> POST /holidays
+      field day: Date "Day" required
+      field name: Text "Name" required max 60

@@ -1,0 +1,101 @@
+app "Feedback"
+  home Give
+  users admins: Admin
+
+type Admin
+  id: Id
+  email: Email
+  role: admin | viewer
+
+type Feedback
+  id: Id
+  score: Number
+  area: food | service | price
+  comment: Text?
+  email: Email?
+  at: DateTime
+  answered: Bool
+  reply: Text?
+
+type Stats
+  count: Number
+  average: Number?
+  unhappy: Number
+
+table admins: Admin
+table feedback: Feedback
+
+api POST /feedback
+  allow anyone
+  input score: Number min 1 max 5
+  input area: food | service | price
+  input comment: Text? max 1000
+  input email: Email?
+  add item: Feedback = {score: score, area: area, comment: comment, email: email, at: now, answered: false}
+  run followUp(item) when score <= 2 and email != none
+  return item
+
+api GET /feedback
+  allow admin, viewer
+  input area: food | service | price?
+  input since: Date?
+  return f in feedback where (area == none or f.area == area) and (since == none or f.at >= since) sort f.answered, f.at desc
+
+api GET /feedback/stats
+  allow admin, viewer
+  let total = count(feedback)
+  return {count: total, average: sum(f in feedback: f.score) / total if total > 0 else none, unhappy: count(f in feedback where f.score <= 2)}
+
+api POST /feedback/{id}/reply
+  allow admin
+  input reply: Text max 1000
+  load item: Feedback = id
+  require item.email != none else "They left no email"
+  set item.reply = reply
+  set item.answered = true
+  run sendReply(item)
+  return item
+
+flow followUp(item: Feedback)
+  wait 1d
+  ask admin "{item.score} out of 5 for {item.area}. Has someone replied?" when not item.answered
+  set item.answered = true
+
+flow sendReply(item: Feedback)
+  send email to item.email "Thank you" "{item.reply}" retry 3 when item.email != none
+
+flow cleanUp every 7d
+  for f in feedback where f.at < now - 365d
+    remove f
+
+screen Give
+  title "How did we do?"
+  form "Send" -> POST /feedback then toast "Thank you"
+    field score: Number "Score, 1 to 5" required min 1 max 5
+    field area: food | service | price "About" = food
+    field comment: Text? "Tell us more" lines 4 max 1000
+    field email: Email? "Email, if you want a reply"
+    text "We will be in touch." small muted when score <= 2 and email != none
+  button "Results" when user.role != none -> go Results
+
+screen Results
+  title "Results"
+  state area: all | food | service | price = all
+  data stats: Stats = GET /feedback/stats
+  data items: [Feedback] = GET /feedback
+  grid 2
+    stat "Replies" stats.count
+    stat "Average" stats.average
+    stat "Unhappy" stats.unhappy danger if stats.unhappy > 0 else success
+  select area "Area"
+  list f in items where area == all or f.area == area -> go Reply(f.id)
+    row spread
+      badge f.score danger if f.score <= 2 else success
+      text f.at as ago small muted
+    text f.comment
+    empty "No feedback yet"
+
+screen Reply(id: Id)
+  title "Reply"
+  form "Send" -> POST /feedback/{id}/reply then back
+    field reply: Text "Your reply" required lines 5 max 1000

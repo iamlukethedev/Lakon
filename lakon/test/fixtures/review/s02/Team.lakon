@@ -1,0 +1,22 @@
+screen Team
+  title "Team ({count(people)})"
+  data people: [Person] = GET /people
+  state query: Text = ""
+  state role: all | admin | dispatcher | driver = all
+  search query "Search people"
+  select role "Role"
+  list p in people where (role == all or p.role == role) and (p.name contains query or p.manager contains query) sort p.name -> go PersonDetail(p.id)
+    row spread
+      column
+        text p.name bold
+        text "Reports to {p.manager}" small muted when p.manager != none
+      badge p.role
+    empty "Nobody matches"
+
+screen PersonDetail(id: Id)
+  title person.name
+  data person: Person = GET /people/{id}
+  text person.name heading
+  text person.joined as date
+  text person.salary as money when person.salary != none
+  button "Back" -> back

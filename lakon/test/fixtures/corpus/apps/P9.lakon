@@ -1,0 +1,11 @@
+app "Practice"
+  tabs MyLeave, WhoIsOff
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: manager | staff
+
+table people: Person

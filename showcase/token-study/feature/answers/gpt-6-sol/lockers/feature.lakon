@@ -1,0 +1,27 @@
+type Locker
+  id: Id
+  label: Text
+  takenBy: Id?
+
+table lockers: Locker
+
+api GET /lockers
+  allow signedIn
+  return locker in lockers where locker.takenBy == none sort locker.label: {id: locker.id, label: locker.label}
+
+api POST /lockers/{id}/claim
+  allow signedIn
+  load locker: Locker = id
+  require locker.takenBy == none else 409 "Already taken"
+  set locker.takenBy = user.id
+  return {id: locker.id}
+
+screen Lockers
+  title "Lockers"
+  data items = GET /lockers
+  button "Refresh" -> refresh
+  list item in items
+    row
+      text item.label
+      button "Claim" -> POST /lockers/{item.id}/claim
+    empty "None available"

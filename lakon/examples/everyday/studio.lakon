@@ -1,0 +1,60 @@
+app "Studio diary"
+  users people: Person
+  home Diary
+  theme "#6745A3"
+
+type Person
+  id: Id
+  username: Text
+  password: Password
+
+type Booking
+  id: Id
+  owner: Id
+  day: Date
+  start: Number whole min 480 max 1199
+  finish: Number whole min 481 max 1200
+
+table bookings: Booking
+
+api GET /diary
+  allow signedIn
+  return b in bookings where b.day >= today sort b.day, b.start: {id: b.id, day: b.day, start: b.start, finish: b.finish, mine: b.owner == user.id}
+
+api POST /book
+  allow signedIn
+  input day: Date
+  input start: Number whole min 480 max 1199
+  input finish: Number whole min 481 max 1200
+  require day >= today else "Choose today or a later day"
+  require day > today or start >= hour(now) * 60 + minute(now) else "Choose a later time"
+  require finish > start else "End after the start time"
+  require not any(b in bookings where b.day == day and b.start < finish and b.finish > start) else "That time is already booked"
+  add slot: Booking = {owner: user.id, day: day, start: start, finish: finish}
+  return {id: slot.id}
+
+api DELETE /diary/{id}
+  allow signedIn
+  load slot: Booking = id
+  require slot.owner == user.id else 403
+  remove slot
+  return {}
+
+screen Diary
+  data slots = GET /diary
+  section "Reserve the studio"
+    text "Open daily from 08:00 to 20:00" muted
+    form "Book studio" -> POST /book then toast "Booked"
+      field day: Date "Day" = today min today
+      field start: Number "Start" typed "HH:mm" required
+      field finish: Number "End" typed "HH:mm" required
+  section "Upcoming sessions"
+    list s in slots
+      card
+        row spread
+          text s.day as date bold
+          badge "Yours" success when s.mine
+        text "{s.start as \"HH:mm\"} – {s.finish as \"HH:mm\"}"
+        button "Cancel" quiet danger -> confirm "Cancel this booking?" then DELETE /diary/{s.id} when s.mine
+      empty "The studio is free"
+  button "Sign out" quiet -> signOut

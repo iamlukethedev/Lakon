@@ -1,0 +1,86 @@
+type Leave
+  id: Id
+  person: Id
+  personName: Text
+  email: Email
+  first: Date
+  last: Date
+  days: Number
+  status: booked | cancelled
+
+type MyLeaveReply
+  remaining: Number
+  items: [Leave]
+
+table leaves: Leave
+
+api POST /leave
+  allow signedIn
+  input first: Date
+  input last: Date
+  require last >= first else "Last day is before first day"
+  require first > today else "Leave must start after today"
+  let weekdays = n in range(0, days(first, last)) where weekday(first + (n * 1d)) <= 5: first + (n * 1d)
+  require count(weekdays) > 0 else "No working days selected"
+  require not any(l in leaves where l.person == user.id and l.status == booked and l.first <= last and l.last >= first) else "Overlaps your other leave"
+  require not any(d in weekdays where count(l in leaves where l.person != user.id and l.status == booked and l.first <= d and l.last >= d) >= 2) else "Two people are already off"
+  let used = sum(l in leaves where l.person == user.id and l.status == booked and year(l.first) == year(first): l.days)
+  require used + count(weekdays) <= 25 else "Not enough days left"
+  add item: Leave = {person: user.id, personName: user.name, email: user.email, first: first, last: last, days: count(weekdays), status: booked}
+  run leaveBooked(item)
+  return item
+
+api GET /leave/mine
+  allow signedIn
+  let used = sum(l in leaves where l.person == user.id and l.status == booked and year(l.first) == year(today): l.days)
+  return {remaining: 25 - used, items: l in leaves where l.person == user.id sort l.first desc}
+
+api POST /leave/{id}/cancel
+  allow signedIn
+  load item: Leave = id
+  require item.person == user.id else "Not your leave"
+  require item.status == booked and item.first > today else "Cannot be cancelled"
+  set item.status = cancelled
+  return item
+
+api GET /leave/day
+  allow manager
+  input date: Date
+  return l in leaves where l.status == booked and l.first <= date and l.last >= date sort l.personName
+
+flow leaveBooked(item: Leave)
+  send email to item.email "Leave booked" "Your leave from {item.first as date} to {item.last as date} is booked."
+
+screen MyLeave
+  title "My leave"
+  data mine: MyLeaveReply = GET /leave/mine
+  text "{mine.remaining} days left" heading
+  form "Book leave" -> POST /leave {first: first, last: last} then toast "Leave booked" then refresh
+    field first: Date "First day" required
+    field last: Date "Last day" required
+  list l in mine.items
+    card
+      row spread
+        text l.first as date bold
+        text "to"
+        text l.last as date bold
+      row spread
+        text "{l.days} days"
+        badge l.status
+      button "Cancel" danger -> confirm "Cancel this leave?" then POST /leave/{l.id}/cancel then refresh when l.status == booked and l.first > today
+    empty "No leave booked"
+  button "Who is off" -> go WhoIsOff when user.role == manager
+
+screen WhoIsOff
+  title "Who is off"
+  state day: Date = today
+  data off: [Leave] = GET /leave/day?date={day}
+  date day "Date"
+  list l in off
+    card
+      text l.personName bold
+      row
+        text l.first as date
+        text "to"
+        text l.last as date
+    empty "Everyone is in"

@@ -1,0 +1,172 @@
+type Event
+  id: Id
+  title: Text max 80
+  day: Date
+  places: Number whole min 1 max 200
+  status: open | cancelled
+  createdAt: DateTime
+
+type Booking
+  id: Id
+  event: Id
+  personId: Id
+  email: Email
+  guests: [Text]
+  status: confirmed | waiting | cancelled
+  createdAt: DateTime
+
+type EventItem
+  id: Id
+  title: Text
+  day: Date
+  places: Number
+  status: open | cancelled
+
+type BookingInfo
+  id: Id
+  event: Id
+  personId: Id
+  email: Email
+  guests: [Text]
+  status: confirmed | waiting | cancelled
+
+type BookingRow
+  id: Id
+  event: Id
+  personId: Id
+  email: Email
+  guests: [Text]
+  status: confirmed | waiting | cancelled
+  seats: Number
+
+type EventInfo
+  id: Id
+  title: Text
+  day: Date
+  places: Number
+  status: open | cancelled
+  free: Number
+  waiting: Number
+  mine: BookingInfo?
+
+table events: Event
+table bookings: Booking
+
+api POST /events
+  allow organiser
+  input title: Text max 80
+  input day: Date
+  input places: Number whole min 1 max 200
+  require day >= today else "Date has passed"
+  add created: Event = {title: title, day: day, places: places, status: open, createdAt: now}
+  return created as EventItem
+
+api GET /events
+  allow member, organiser
+  return e in events where e.day >= today sort e.day, e.title, e.createdAt: {id: e.id, title: e.title, day: e.day, places: e.places, status: e.status, free: e.places - sum(b in bookings where b.event == e.id and b.status == confirmed: 1 + count(b.guests)), waiting: count(b in bookings where b.event == e.id and b.status == waiting), mine: first(m in bookings where m.event == e.id and m.personId == user.id and m.status != cancelled: {id: m.id, event: m.event, personId: m.personId, email: m.email, guests: m.guests, status: m.status})} as EventInfo
+
+api POST /events/{id}/book
+  allow member
+  load ev: Event = id
+  input email: Email
+  input guests: [Text] max 4 = []
+  require not any(g in guests where g == "" or length(g) > 80) else 400 "Guest names must be 1 to 80 characters"
+  require count(unique(g in guests: lower(g))) == count(guests) else 400 "Guest names must differ"
+  require ev.status == open else "Event is cancelled"
+  require ev.day >= today else "Event has passed"
+  require not any(b in bookings where b.event == ev.id and b.personId == user.id and b.status != cancelled) else "Already booked"
+  let free = ev.places - sum(b in bookings where b.event == ev.id and b.status == confirmed: 1 + count(b.guests))
+  add booking: Booking = {event: ev.id, personId: user.id, email: email, guests: guests, status: confirmed if 1 + count(guests) <= free else waiting, createdAt: now}
+  return booking as BookingInfo
+
+api POST /bookings/{id}/cancel
+  allow member
+  load booking: Booking = id
+  require booking.personId == user.id else 404
+  load ev: Event = booking.event
+  require booking.status != cancelled else "Already cancelled"
+  require ev.day >= today else "Event has passed"
+  set booking.status = cancelled
+  for w in bookings where w.event == ev.id and w.status == waiting sort w.createdAt
+    let free = ev.places - sum(b in bookings where b.event == ev.id and b.status == confirmed: 1 + count(b.guests))
+    set w.status = confirmed when 1 + count(w.guests) <= free
+    run placeOffered(w, ev) when w.status == confirmed
+  return booking as BookingInfo
+
+api POST /events/{id}/cancel
+  allow organiser
+  load ev: Event = id
+  require ev.status == open else "Already cancelled"
+  require ev.day >= today else "Event has passed"
+  set ev.status = cancelled
+  for b in bookings where b.event == ev.id and b.status != cancelled
+    set b.status = cancelled
+    run eventCancelled(b, ev)
+  return ev as EventItem
+
+api GET /events/{id}/bookings
+  allow organiser
+  load ev: Event = id
+  return b in bookings where b.event == ev.id sort b.createdAt: {id: b.id, event: b.event, personId: b.personId, email: b.email, guests: b.guests, status: b.status, seats: 1 + count(b.guests)} as BookingRow
+
+flow placeOffered(booking: Booking, ev: Event)
+  send email to booking.email "You have a place: {ev.title}" "Your booking for {ev.title} on {ev.day} is now confirmed."
+
+flow eventCancelled(booking: Booking, ev: Event)
+  send email to booking.email "{ev.title} is cancelled" "{ev.title} on {ev.day} has been cancelled, and so has your booking."
+
+screen Events
+  title "Events"
+  data upcoming: [EventInfo] = GET /events
+  section "New event" when user.role == organiser
+    form "Add event" -> POST /events
+      field title: Text "Title" required
+      field day: Date "Day" required
+      field places: Number "Places" required whole
+  list e in upcoming when user.role == organiser -> go Bookings(e.id)
+    card
+      text e.title bold
+      text e.day as date muted
+      text "Cancelled" danger when e.status == cancelled
+      text "Full" warning when e.status == open and e.free == 0
+      text "{e.free} places left" when e.status == open and e.free != 0
+    empty "No upcoming events"
+  list e in upcoming when user.role == member
+    card
+      text e.title bold
+      text e.day as date muted
+      text "Cancelled" danger when e.status == cancelled
+      text "Full" warning when e.status == open and e.free == 0
+      text "{e.free} places left" when e.status == open and e.free != 0
+      column when e.status == open and e.mine == none and e.free != 0
+        form "Book" -> POST /events/{e.id}/book {email: email, guests: (g in [guest1, guest2, guest3, guest4] where g != none: g ?? "")}
+          field email: Email "Email" required
+          field guest1: Text? "Guest 1" max 80
+          field guest2: Text? "Guest 2" max 80
+          field guest3: Text? "Guest 3" max 80
+          field guest4: Text? "Guest 4" max 80
+      column when e.status == open and e.mine == none and e.free == 0
+        form "Join waiting list" -> POST /events/{e.id}/book {email: email, guests: (g in [guest1, guest2, guest3, guest4] where g != none: g ?? "")}
+          field email: Email "Email" required
+          field guest1: Text? "Guest 1" max 80
+          field guest2: Text? "Guest 2" max 80
+          field guest3: Text? "Guest 3" max 80
+          field guest4: Text? "Guest 4" max 80
+      column when e.status == open and e.mine != none
+        text "Booked" success when e.mine.status == confirmed
+        text "On the waiting list" warning when e.mine.status == waiting
+        button "Cancel booking" danger when e.mine != none -> POST /bookings/{e.mine.id}/cancel
+    empty "No upcoming events"
+
+screen Bookings(id: Id)
+  title "Bookings"
+  data rows: [BookingRow] = GET /events/{id}/bookings
+  data upcoming: [EventInfo] = GET /events
+  let current = first(e in upcoming where e.id == id)
+  list b in rows
+    row spread
+      text b.email bold
+      text "Seats: {b.seats}"
+      badge b.status
+    empty "No bookings"
+  button "Cancel event" danger when current.status == open -> confirm "Cancel this event?" then POST /events/{id}/cancel

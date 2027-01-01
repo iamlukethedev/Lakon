@@ -1,0 +1,74 @@
+# Training certificates feature
+
+type Certificate
+  id: Id
+  personName: Text
+  email: Email?
+  course: Text
+  passedOn: Date
+  expires: Date
+  warned: Bool
+
+type CertificateRow
+  id: Id
+  personName: Text
+  email: Email?
+  course: Text
+  passedOn: Date
+  expires: Date
+  warned: Bool
+  state: expired | expiring | valid
+
+table certificates: Certificate
+
+api GET /certificates
+  allow admin, manager
+  input state: expired | expiring | valid?
+  return c in certificates where state == none or (state == expired and c.expires < today) or (state == expiring and c.expires >= today and c.expires <= today + 30d) or (state == valid and c.expires > today + 30d) sort c.expires, c.personName, c.course: {id: c.id, personName: c.personName, email: c.email, course: c.course, passedOn: c.passedOn, expires: c.expires, warned: c.warned, state: expired if c.expires < today else (expiring if c.expires <= today + 30d else valid)} as CertificateRow
+
+api POST /certificates
+  allow admin
+  input personName: Text max 80
+  input email: Email?
+  input course: Text max 80
+  input passedOn: Date
+  input months: Number whole min 1 max 60
+  require passedOn <= today else "Date is in the future"
+  let expires = passedOn + (months * 1mo)
+  require not any(c in certificates where c.email == email and lower(c.course) == lower(course) and c.expires >= expires) else "A later certificate exists"
+  remove c in certificates where c.email == email and lower(c.course) == lower(course)
+  add certificate: Certificate = {personName: personName, email: email, course: course, passedOn: passedOn, expires: expires, warned: false}
+  return certificate
+
+api DELETE /certificates/{id}
+  allow admin
+  load c: Certificate = id
+  remove c
+
+# Scheduled reminder. The subject and body show the date as the app
+# formats it ("14 Feb 2027"); a YYYY-MM-DD form is not available in Lakon v0.4.
+flow warnExpiring every 1d
+  for c in certificates where c.warned == false and c.email != none and c.expires >= today and c.expires <= today + 30d
+    send email to c.email "Your {c.course} certificate expires on {c.expires}" "Your {c.course} certificate expires on {c.expires}. Please arrange a renewal." retry 3
+    set c.warned = true
+
+screen Certificates
+  title "Certificates"
+  state filter: expired | expiring | valid? = none
+  select filter "State"
+  data certs: [CertificateRow] = GET /certificates?state={filter} when user.role == admin or user.role == manager
+  list c in certs
+    row spread
+      text c.personName bold
+      text c.course
+      text c.expires as date
+      badge c.state danger if c.state == expired else warning if c.state == expiring else success
+      button "Delete" when user.role == admin -> DELETE /certificates/{c.id}
+    empty "No certificates"
+  section "Add a certificate" when user.role == admin
+    form "Add certificate" -> POST /certificates then toast "Certificate added"
+      field personName: Text "Name" required
+      field email: Email? "Email"
+      field course: Text "Course" required
+      field passedOn: Date "Passed on" = today required
+      field months: Number "Valid for (months)" = 12 whole min 1 max 60 required

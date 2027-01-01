@@ -1,0 +1,119 @@
+app "Timesheets"
+  tabs Clock, Week, Account
+  users workers: Worker
+
+type Worker
+  id: Id
+  name: Text
+  email: Email
+  role: worker | supervisor
+  rate: Money
+
+type Shift
+  id: Id
+  workerId: Id
+  workerName: Text
+  day: Date
+  hours: Number
+  startedAt: DateTime
+  endedAt: DateTime?
+  approved: Bool
+
+type Pay
+  name: Text
+  hours: Number
+  pay: Money
+
+table workers: Worker
+table shifts: Shift
+
+api GET /shifts/current
+  allow signedIn
+  return s in shifts where s.workerId == user.id and s.endedAt == none
+
+api GET /shifts/week
+  allow signedIn
+  let since = today - 7d
+  return s in shifts where s.workerId == user.id and s.day >= since sort s.day desc
+
+api POST /shifts/start
+  allow worker
+  require count(s in shifts where s.workerId == user.id and s.endedAt == none) == 0 else "You are already clocked in"
+  load me: Worker = user.id
+  add shift: Shift = {workerId: me.id, workerName: me.name, day: today, hours: 0, startedAt: now, approved: false}
+  run forgot(shift, me)
+  return shift
+
+api POST /shifts/{id}/stop
+  allow worker
+  input hours: Number min 0.25 max 16
+  load shift: Shift = id
+  require shift.workerId == user.id else "Not your shift"
+  require shift.endedAt == none else "Already stopped"
+  set shift.endedAt = now
+  set shift.hours = hours
+  return shift
+
+api GET /approvals
+  allow supervisor
+  return s in shifts where s.endedAt != none and not s.approved sort s.day
+
+api POST /shifts/{id}/approve
+  allow supervisor
+  load shift: Shift = id
+  require shift.workerId != user.id else "You cannot approve your own shift"
+  set shift.approved = true
+  return shift
+
+api GET /pay/{workerId}
+  allow supervisor
+  load w: Worker = workerId
+  let done = s in shifts where s.workerId == w.id and s.approved
+  let hours = sum(s in done: s.hours)
+  return {name: w.name, hours: hours, pay: hours * w.rate}
+
+flow forgot(shift: Shift, w: Worker)
+  wait 12h
+  send email to w.email "Still clocked in?" "You started at {shift.startedAt as time}." when shift.endedAt == none
+
+screen Clock
+  title "Clock"
+  data current: [Shift] = GET /shifts/current
+  button "Clock in" when count(current) == 0 -> POST /shifts/start then refresh
+  list s in current
+    text "Started {s.startedAt as ago}"
+    form "Clock out" -> POST /shifts/{s.id}/stop then refresh
+      field hours: Number "Hours worked" required min 0.25 max 16
+
+screen Week
+  title "This week"
+  data shifts: [Shift] = GET /shifts/week
+  stat "Hours" sum(s in shifts: s.hours)
+  bars s in shifts: s.day as date, s.hours
+  list s in shifts
+    row spread
+      text s.day as date
+      text "{s.hours} h"
+      badge "Approved" success when s.approved
+  button "Approve shifts" when user.role == supervisor -> go Approvals
+
+screen Approvals
+  title "Approvals"
+  data shifts: [Shift] = GET /approvals
+  list s in shifts
+    row spread
+      text s.workerName
+      text "{s.hours} h on {s.day as date}"
+    row
+      button "Approve" -> POST /shifts/{s.id}/approve then refresh
+      button "Pay" -> go PayDetail(s.workerId)
+
+screen PayDetail(workerId: Id)
+  title "Pay for {pay.name}"
+  data pay: Pay = GET /pay/{workerId}
+  stat "Hours" pay.hours
+  stat "Pay" pay.pay as money
+
+screen Account
+  title "Account"
+  button "Sign out" -> signOut

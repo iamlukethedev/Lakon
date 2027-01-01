@@ -1,0 +1,8 @@
+screen Account
+  title "Account"
+  data me: Person = GET /me
+  text me.name heading
+  text me.email muted
+  badge user.role
+  button "Team and stats" icon chart when user.role == admin -> go Stats
+  button "Sign out" -> confirm "Sign out of this device?" then signOut

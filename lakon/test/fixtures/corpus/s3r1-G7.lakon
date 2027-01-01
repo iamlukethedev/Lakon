@@ -1,0 +1,135 @@
+type Parcel
+  id: Id
+  recipient: Text
+  email: Email
+  carrier: Text
+  shelf: A | B | C
+  status: waiting | collected | returned
+  loggedOn: Date
+  collectedAt: DateTime?
+
+# A parcel ticked for collection by one member of staff
+type ParcelMark
+  id: Id
+  parcel: Id
+  staff: Id
+
+type ParcelSummary
+  waiting: Number
+  oldestDays: Number
+  A: Number
+  B: Number
+  C: Number
+
+table parcels: Parcel
+table marks: ParcelMark
+
+api POST /parcels
+  allow staff
+  input recipient: Text max 80
+  input email: Email
+  input carrier: Text max 40
+  input shelf: A | B | C
+  add parcel: Parcel = {recipient: recipient, email: email, carrier: carrier, shelf: shelf, status: waiting, loggedOn: today}
+  run parcelArrived(parcel)
+  return parcel
+
+api GET /parcels
+  allow staff
+  input status: waiting | collected | returned = waiting
+  input search: Text?
+  return p in parcels where p.status == status and (search == none or p.recipient contains search) sort p.loggedOn, p.recipient
+
+api GET /marks
+  allow staff
+  return m in marks where m.staff == user.id
+
+api POST /marks/{id}
+  allow staff
+  load parcel: Parcel = id
+  add mark: ParcelMark = {parcel: parcel.id, staff: user.id} when not any(m in marks where m.parcel == id and m.staff == user.id)
+
+api DELETE /marks/{id}
+  allow staff
+  remove m in marks where m.parcel == id and m.staff == user.id
+
+api POST /parcels/collect
+  allow staff
+  input ids: [Id]
+  require count(ids) >= 1 and count(ids) <= 20 else 400 "Choose 1 to 20 parcels"
+  require count(unique(ids)) == count(ids) else 400 "Choose each parcel once"
+  let chosen = p in parcels where p.id in ids
+  require count(chosen) == count(ids) else 404 "Parcel not found"
+  require not any(p in chosen where p.status != waiting) else "Some parcels are not waiting"
+  for p in chosen
+    set p.status = collected
+    set p.collectedAt = now
+  remove m in marks where m.parcel in ids
+
+api POST /parcels/{id}/undo
+  allow staff
+  load parcel: Parcel = id
+  require parcel.status == collected else "Not collected"
+  require parcel.collectedAt != none and parcel.collectedAt >= now - 10m else "Too late to undo"
+  set parcel.status = waiting
+  set parcel.collectedAt = none
+  return parcel
+
+api GET /parcels/summary
+  allow manager
+  let held = p in parcels where p.status == waiting
+  let earliest = min(p in held: p.loggedOn)
+  return {waiting: count(held), oldestDays: days(earliest, today) if earliest != none else 0, A: count(p in held where p.shelf == A), B: count(p in held where p.shelf == B), C: count(p in held where p.shelf == C)}
+
+flow parcelArrived(parcel: Parcel)
+  send email to parcel.email "A parcel is waiting on shelf {parcel.shelf}" "Hello {parcel.recipient}, a parcel from {parcel.carrier} is waiting for you on shelf {parcel.shelf}."
+
+flow returnOldParcels every 1d
+  for p in parcels where p.status == waiting and p.loggedOn <= today - 10d
+    set p.status = returned
+    send email to p.email "Your parcel was returned" "Hello {p.recipient}, your parcel from {p.carrier} was not collected and has been returned."
+
+screen PostRoom
+  title "Post room"
+  data parcels: [Parcel] = GET /parcels?search={query}
+  data allWaiting: [Parcel] = GET /parcels
+  data allCollected: [Parcel] = GET /parcels?status=collected
+  data marks: [ParcelMark] = GET /marks
+  state query: Text = ""
+  let marked = m in marks: m.parcel
+  let chosen = w in allWaiting where w.id in marked: w.id
+  let recent = c in allCollected where c.collectedAt != none and c.collectedAt >= now - 10m
+  section "Log a parcel"
+    form "Log parcel" -> POST /parcels then toast "Parcel logged" then refresh
+      field recipient: Text "Recipient" required max 80
+      field email: Email "Email" required
+      field carrier: Text "Carrier" required max 40
+      field shelf: A | B | C "Shelf" = A
+  section "Waiting"
+    search query "Search recipients"
+    list p in parcels
+      card
+        row spread
+          text p.recipient bold
+          badge p.shelf
+        text "{p.carrier}, logged {p.loggedOn}" muted
+        button "☐ Select" -> POST /marks/{p.id} then refresh when p.id not in marked
+        button "☑ Selected" -> DELETE /marks/{p.id} then refresh when p.id in marked
+      empty "No parcels waiting"
+    text "Collect (0)" muted when count(chosen) == 0
+    button "Collect ({count(chosen)})" -> POST /parcels/collect {ids: chosen} then refresh when count(chosen) > 0
+  section "Collected" when count(recent) > 0
+    list c in recent
+      row spread
+        text c.recipient
+        button "Undo" -> POST /parcels/{c.id}/undo then refresh
+
+screen Overview
+  title "Overview"
+  data summary: ParcelSummary = GET /parcels/summary
+  grid 2
+    stat "Waiting" summary.waiting
+    stat "Oldest (days)" summary.oldestDays
+    stat "Shelf A" summary.A
+    stat "Shelf B" summary.B
+    stat "Shelf C" summary.C

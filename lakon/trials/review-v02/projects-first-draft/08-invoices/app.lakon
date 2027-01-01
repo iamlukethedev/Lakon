@@ -1,0 +1,143 @@
+app "Invoices"
+  tabs Invoices, Reports, Account
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: owner | accountant
+
+type Line
+  what: Text
+  quantity: Number
+  price: Money
+
+type Invoice
+  id: Id
+  number: Number
+  customer: Text
+  customerEmail: Email
+  lines: [Line]
+  taxRate: Number
+  dueOn: Date
+  status: draft | sent | paid
+  paidAt: DateTime?
+
+type Report
+  billed: Money
+  collected: Money
+  overdue: Money
+  share: Number
+
+table people: Person
+table invoices: Invoice
+
+api GET /invoices
+  allow signedIn
+  input status: draft | sent | paid?
+  return i in invoices where status == none or i.status == status sort i.number desc
+
+api GET /invoices/{id}
+  allow signedIn
+  load invoice: Invoice = id
+  return invoice
+
+api POST /invoices
+  allow owner
+  input customer: Text
+  input customerEmail: Email
+  input what: Text
+  input quantity: Number min 1
+  input price: Money min 0
+  input dueOn: Date = today + 30d
+  add invoice: Invoice = {number: count(invoices) + 1, customer: customer, customerEmail: customerEmail, lines: [{what: what, quantity: quantity, price: price}], taxRate: 0.2, dueOn: dueOn, status: draft}
+  return invoice
+
+api POST /invoices/{id}/send
+  allow owner
+  load invoice: Invoice = id
+  require invoice.status == draft else "Already sent"
+  set invoice.status = sent
+  run chase(invoice)
+  return invoice
+
+api POST /invoices/{id}/paid
+  allow owner, accountant
+  load invoice: Invoice = id
+  require invoice.status == sent else "This invoice is {invoice.status}"
+  set invoice.status = paid
+  set invoice.paidAt = now
+  return invoice
+
+api GET /report
+  allow owner, accountant
+  let billed = sum(i in invoices where i.status != draft: sum(l in i.lines: l.quantity * l.price))
+  let collected = sum(i in invoices where i.status == paid: sum(l in i.lines: l.quantity * l.price))
+  let overdue = sum(i in invoices where i.status == sent and i.dueOn < today: sum(l in i.lines: l.quantity * l.price))
+  return {billed: billed, collected: collected, overdue: overdue, share: collected / billed if billed > 0 else 0}
+
+flow chase(invoice: Invoice)
+  send email to invoice.customerEmail "Invoice {invoice.number}" "Please pay {sum(l in invoice.lines: l.quantity * l.price) * (1 + invoice.taxRate) as money} by {invoice.dueOn as date}." retry 3
+  wait 30d
+  send email to invoice.customerEmail "Reminder" "Invoice {invoice.number} is due." when invoice.status == sent
+
+screen Invoices
+  title "Invoices"
+  data invoices: [Invoice] = GET /invoices
+  state filter: all | draft | sent | paid = all
+  select filter "Show"
+  list i in invoices where filter == all or i.status == filter -> go InvoiceDetail(i.id)
+    row spread
+      text "#{i.number} {i.customer}" bold
+      text sum(l in i.lines: l.quantity * l.price) as money
+    row spread
+      text "Due {i.dueOn as date}" small danger if i.dueOn < today and i.status == sent else muted
+      badge i.status
+    empty "No invoices"
+  button "New invoice" when user.role == owner -> go NewInvoice
+
+screen NewInvoice
+  title "New invoice"
+  form "Create" -> POST /invoices then back
+    field customer: Text "Customer" required
+    field customerEmail: Email "Email" required
+    field what: Text "Description" required
+    field quantity: Number "Quantity" = 1 required min 1
+    field price: Money "Price" required min 0
+    text "Total {quantity * price as money}" bold
+    field dueOn: Date "Due" = today + 30d required min today
+
+screen InvoiceDetail(id: Id)
+  title "Invoice {invoice.number}"
+  data invoice: Invoice = GET /invoices/{id}
+  let subtotal = sum(l in invoice.lines: l.quantity * l.price)
+  let tax = subtotal * invoice.taxRate
+  card
+    list l in invoice.lines
+      row spread
+        text "{l.quantity} x {l.what}"
+        text l.quantity * l.price as money
+    row spread
+      text "Tax ({invoice.taxRate as percent})"
+      text tax as money
+    row spread
+      text "Total" bold
+      text subtotal + tax as money bold
+  text "Paid {invoice.paidAt as datetime}" success when invoice.paidAt != none
+  button "Send" when invoice.status == draft and user.role == owner -> POST /invoices/{id}/send then toast "Sent" then refresh
+  button "Mark paid" when invoice.status == sent -> confirm "Mark invoice {invoice.number} as paid?" then POST /invoices/{id}/paid then refresh
+
+screen Reports
+  title "Reports"
+  data report: Report = GET /report
+  data invoices: [Invoice] = GET /invoices?status=paid
+  grid 2
+    stat "Billed" report.billed as money
+    stat "Collected" report.collected as money success
+    stat "Overdue" report.overdue as money danger if report.overdue > 0 else muted
+    stat "Collected share" report.share as percent
+  bars i in invoices: i.customer, sum(l in i.lines: l.quantity * l.price)
+
+screen Account
+  title "Account"
+  button "Sign out" -> signOut

@@ -1,0 +1,122 @@
+# Every feature at once, with names chosen to collide with generated code.
+type Line
+  name: Text
+  qty: Number
+  price: Money
+
+type Thing
+  id: Id
+  name: Text
+  note: Text?
+  kind: small | large
+  rank: Number?
+  due: Date?
+  at: DateTime
+  done: Bool
+  tags: [Text]
+  lines: [Line]
+
+type Item
+  id: Number
+  title: Text
+
+screen Kitchen(id: Id, count: Number, new: Text)
+  title "Thing {thing.name} ({count(open)})"
+  data thing: Thing = GET /things/{id}?q={new}
+  data things: [Thing] = GET /things
+  data items: [Item] = GET /items
+  state query: Text = ""
+  state show: Bool = false
+  state when_: small | large | all = all
+  state delete: Number = 0
+  state money: Text? = none
+  let open = t in things where not t.done sort t.rank desc
+  let byDue = t in things where t.due != none sort t.due
+  let byKind = t in things sort t.kind
+  let byNote = t in things sort t.note desc
+  let total = sum(l in thing.lines: l.price * l.qty)
+  let big = total > 100 and count(open) >= 2
+  let has = query in thing.tags
+  let tagged = count(t in things where "a" in t.tags and t.name contains query)
+  let soon = count(t in things where t.due != none and t.due <= today)
+  let past = count(t in things where t.at < now)
+  search query "Search"
+  toggle show "Show"
+  select when_ "Kind"
+  text thing.name title
+  text thing.note
+  text thing.rank
+  text thing.due
+  text thing.at
+  text thing.done
+  text thing.kind small muted
+  text total bold
+  text total + 1 as money
+  text "{thing.rank} / {thing.due as date} / {money} / {delete}"
+  text thing.rank * 2 when thing.rank != none and thing.rank > 1
+  text thing.note heading danger if big else success if show else muted
+  badge thing.note warning
+  badge thing.kind success if has else muted
+  text "yes" if big else "no"
+  text thing.kind if show else small
+  stat "Total" total as money
+  stat "Rank" thing.rank
+  stat "Tagged {soon}" tagged + past success if tagged > 0 else muted
+  bars l in thing.lines: l.name, l.qty * l.price
+  row spread
+    text "a"
+    column
+      text "b"
+      text "c" when show
+  card
+    text "in card"
+    use Widget(label: thing.name, n: delete + 1)
+  grid 3 when not show
+    stat "A" count
+    stat "B" count(things)
+  button "Bump" -> set delete = delete + 1 then set query = "{delete}" then set money = thing.note then POST /bump {value: delete, q: query, n: thing.rank, list: thing.tags, k: "large"} then toast "Done {delete}" then refresh
+  button "Go {count}" danger if big else muted -> go Kitchen(thing.id, count + 1, "x y&z")
+  button "Narrow" when thing.rank != none -> go Kitchen(thing.id, thing.rank, thing.name) then back
+  button "Kind" when when_ != all -> set when_ = small if when_ == large else large
+  list t in open where when_ == all or t.kind == when_ -> go Other(t.id)
+    card
+      text t.name
+      text t.note when t.note != none
+      button "Done" -> confirm "Finish {t.name}?" then PUT /things/{t.id} {done: true} then refresh
+    empty "No {query}"
+  list i in items
+    row
+      button "X" -> DELETE /items/{i.id}
+      text i.title
+  list l in thing.lines -> toast "{l.name}"
+    text l.name
+    list g in thing.tags
+      text "{g} {l.qty}"
+
+screen Other(id: Id)
+  data thing: Thing = GET /things/{id}
+  form "Send {thing.name}" -> confirm "Sure?" then POST /things/{id} then set flag = true then back
+    field name: Text "Name" = thing.name required min 2 max 40
+    field note: Text? "Note" = thing.note lines 6
+    field email: Email? "Email"
+    field qty: Number "Qty" min 1 max 10
+    field spare: Number? "Spare" = thing.rank min qty when qty != none
+    field price: Money "Price" = 2.5
+    field due: Date? "Due" = thing.due min today max today
+    field start: Date "Start" min thing.due when thing.due != none
+    field end: Date? "End" = start
+    field kind: small | large "Kind" required
+    field other: small | large? "Other" = thing.kind
+    field on: Bool "On" = thing.done
+    field why: Text "Why" required when kind == small and not on
+    field twice: Number "Twice" = 1 when qty != none and qty * 2 > 4
+  state flag: Bool = false
+  text "flag" when flag
+
+screen Bare
+  text "Hello"
+  form "Go" -> go Bare
+    field a: Text "A"
+  list t in things
+    text t.name
+  data things: [Thing] = GET /things

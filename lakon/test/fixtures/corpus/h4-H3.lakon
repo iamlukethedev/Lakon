@@ -1,0 +1,82 @@
+type Shift
+  id: Id
+  title: Text
+  day: Date
+  places: Number
+  status: open | cancelled
+
+type Signup
+  id: Id
+  shift: Id
+  person: Id
+
+type ShiftRow
+  id: Id
+  title: Text
+  day: Date
+  places: Number
+  status: open | cancelled
+  taken: Number
+  joined: Bool
+
+table shifts: Shift
+table signups: Signup
+
+api GET /shifts
+  allow member, manager
+  return s in shifts where s.day >= today sort s.day, s.title: {id: s.id, title: s.title, day: s.day, places: s.places, status: s.status, taken: count(g in signups where g.shift == s.id), joined: count(g in signups where g.shift == s.id and g.person == user.id) > 0}
+
+api POST /shifts
+  allow manager
+  input title: Text max 60
+  input day: Date
+  input places: Number whole min 1 max 20
+  require day >= today else "Date has passed"
+  add shift: Shift = {title: title, day: day, places: places, status: open}
+  return shift
+
+api POST /shifts/{id}/join
+  allow member
+  load shift: Shift = id
+  require shift.status == open else "Shift is cancelled"
+  require shift.day >= today else "Shift has passed"
+  require count(g in signups where g.shift == id and g.person == user.id) == 0 else "Already joined"
+  require count(g in signups where g.shift == id) < shift.places else "Shift is full"
+  let mine = s in shifts where s.day == shift.day and s.status == open and s.id != shift.id and count(g in signups where g.shift == s.id and g.person == user.id) > 0
+  require count(mine) == 0 else "You already have a shift that day"
+  add signup: Signup = {shift: id, person: user.id}
+
+api POST /shifts/{id}/leave
+  allow member
+  load shift: Shift = id
+  require count(g in signups where g.shift == id and g.person == user.id) > 0 else "Not joined"
+  require shift.day > today else "Too late to leave"
+  remove g in signups where g.shift == id and g.person == user.id
+
+api POST /shifts/{id}/cancel
+  allow manager
+  load shift: Shift = id
+  require shift.status == open else "Already cancelled"
+  require shift.day >= today else "Shift has passed"
+  set shift.status = cancelled
+
+screen Shifts
+  title "Shifts"
+  data upcoming: [ShiftRow] = GET /shifts
+  section "Add a shift" when user.role == manager
+    form "Add shift" -> POST /shifts then toast "Shift added"
+      field title: Text "Title" required max 60
+      field day: Date "Day" = today required min today
+      field places: Number "Places" = 1 required whole min 1 max 20
+  list s in upcoming
+    row spread
+      column
+        text s.title bold
+        text s.day as date
+        text "{s.taken} of {s.places}" muted
+      text "Cancelled" danger when s.status == cancelled
+      button "Leave" -> POST /shifts/{id}/leave when user.role == member and s.status == open and s.joined
+      button "Full" disabled if true when user.role == member and s.status == open and not s.joined and s.taken >= s.places
+      button "Join" -> POST /shifts/{s.id}/join when user.role == member and s.status == open and not s.joined and s.taken < s.places
+      button "Cancel shift" danger -> confirm "Cancel this shift?" then POST /shifts/{s.id}/cancel when user.role == manager and s.status == open
+    empty "No upcoming shifts"

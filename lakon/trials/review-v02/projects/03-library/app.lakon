@@ -1,0 +1,128 @@
+app "Library"
+  tabs Books, MyLoans, Account
+  users members: Member
+
+type Member
+  id: Id
+  name: Text
+  email: Email
+  role: reader | librarian
+
+type Book
+  id: Id
+  title: Text
+  author: Text
+  copies: Number
+  genres: [Text]
+
+type Loan
+  id: Id
+  bookId: Id
+  bookTitle: Text
+  memberId: Id
+  borrowedAt: DateTime
+  dueOn: Date
+  returnedAt: DateTime?
+
+table members: Member
+table books: Book
+table loans: Loan
+
+api GET /books
+  allow signedIn
+  input q: Text = ""
+  return b in books where b.title contains q or b.author contains q sort b.title
+
+api GET /books/{id}
+  allow signedIn
+  load book: Book = id
+  let out = l in loans where l.bookId == id and l.returnedAt == none
+  return {book: book, available: book.copies - count(out)}
+
+type BookPage
+  book: Book
+  available: Number
+
+api POST /books
+  allow librarian
+  input title: Text
+  input author: Text
+  input copies: Number min 1
+  add book: Book = {title: title, author: author, copies: copies, genres: []}
+  return book
+
+api POST /books/{id}/borrow
+  allow signedIn
+  load book: Book = id
+  let out = l in loans where l.bookId == book.id and l.returnedAt == none
+  require count(out) < book.copies else "All copies are out"
+  require count(l in out where l.memberId == user.id) == 0 else "You already have it"
+  add loan: Loan = {bookId: id, bookTitle: book.title, memberId: user.id, borrowedAt: now, dueOn: today + 14d}
+  load me: Member = user.id
+  run remind(loan, me)
+  return loan
+
+api GET /loans/mine
+  allow signedIn
+  return l in loans where l.memberId == user.id sort l.returnedAt != none, l.dueOn
+
+api POST /loans/{id}/return
+  allow signedIn
+  load loan: Loan = id
+  require loan.memberId == user.id or user.role == librarian else "Not your loan"
+  require loan.returnedAt == none else "Already returned"
+  set loan.returnedAt = now
+  return loan
+
+flow remind(loan: Loan, member: Member)
+  wait 12d
+  send email to member.email "Due soon" "{loan.bookTitle} is due on {loan.dueOn as date}" when loan.returnedAt == none
+
+flow overdue every 1d
+  for l in loans where l.returnedAt == none and l.dueOn < today
+    for m in members where m.id == l.memberId
+      send email to m.email "Overdue" "Please return {l.bookTitle}."
+
+screen Books
+  title "Books"
+  state q: Text = ""
+  data books: [Book] = GET /books?q={q}
+  search q "Title or author"
+  list b in books -> go BookDetail(b.id)
+    text b.title bold
+    text b.author muted
+    empty "No books found"
+  button "Add book" when user.role == librarian -> go AddBook
+
+screen AddBook
+  title "Add book"
+  form "Add" -> POST /books then back
+    field title: Text "Title" required
+    field author: Text "Author" required
+    field copies: Number "Copies" = 1 required min 1
+
+screen BookDetail(id: Id)
+  title page.book.title
+  data page: BookPage = GET /books/{id}
+  text page.book.author
+  text "{page.available} of {page.book.copies} available" danger if page.available == 0 else success
+  button "Borrow" when page.available > 0 -> POST /books/{id}/borrow then toast "Enjoy" then go MyLoans
+
+screen MyLoans
+  title "My loans"
+  data loans: [Loan] = GET /loans/mine
+  section "Out now"
+    list l in loans where l.returnedAt == none
+      row spread
+        text l.bookTitle
+        text l.dueOn as date danger if l.dueOn < today else muted
+      button "Return" -> POST /loans/{l.id}/return then refresh
+      empty "You have no books"
+  section "Returned"
+    list l in loans where l.returnedAt != none sort l.returnedAt desc
+      text "{l.bookTitle}, returned {l.returnedAt as ago}" small
+
+screen Account
+  title "Account"
+  text user.role
+  button "Sign out" -> signOut

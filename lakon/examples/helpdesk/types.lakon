@@ -1,0 +1,38 @@
+type Person
+  id: Id
+  name: Text
+  email: Email
+  role: agent | admin | customer
+
+type Ticket
+  id: Id
+  subject: Text max 80
+  body: Text
+  category: billing | bug | question
+  priority: low | normal | urgent
+  status: open | waiting | resolved | closed
+  invoice: Text?
+  steps: Text?
+  reason: Text?
+  author: Id
+  authorName: Text
+  authorEmail: Email
+  assignee: Id?
+  createdAt: DateTime
+  updatedAt: DateTime
+  dueAt: DateTime
+  escalated: Bool?
+  hours: Number min 0
+  charge: Money
+
+type Reply
+  id: Id
+  ticket: Id
+  authorName: Text
+  body: Text
+  internal: Bool
+  createdAt: DateTime
+
+table people: Person
+table tickets: Ticket
+table replies: Reply

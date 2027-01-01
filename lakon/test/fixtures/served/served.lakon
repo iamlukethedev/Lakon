@@ -1,0 +1,182 @@
+# Screens that call an api, whose runtime behaviour the app tests check.
+app "Served"
+  home Post
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: staff | admin
+
+table people: Person
+
+type Parcel
+  id: Id
+  name: Text
+  done: Bool
+
+table parcels: Parcel
+
+type NewProduct
+  name: Text max 6
+  price: Money min 1
+
+type Box
+  id: Id
+  items: [Parcel]
+
+api GET /parcels
+  allow signedIn
+  input search: Text = ""
+  return p in parcels where p.name contains search and not p.done
+
+api POST /parcels
+  allow signedIn
+  input name: Text max 5
+  input shelf: Number whole min 1 max 9
+  add parcel: Parcel = {name: name, done: false}
+  return parcel
+
+api POST /collect
+  allow signedIn
+  input ids: [Id]
+  for p in parcels where p.id in ids
+    set p.done = true
+  return {count: count(ids)}
+
+api GET /box
+  allow signedIn
+  input code: Text
+  return {id: code, items: parcels}
+
+api POST /rounds
+  allow signedIn
+  input title: Text
+  input products: [NewProduct] min 1 max 3
+  return {count: count(products)}
+
+api POST /names
+  allow signedIn
+  input names: [Text]
+  return {count: count(names)}
+
+type Slot
+  id: Id
+  name: Text
+
+type SlotView
+  id: Id
+  name: Text
+  mine: Number?
+  note: Text
+
+type NewLine
+  slotId: Id
+  quantity: Number
+  note: Text?
+
+table slots: Slot
+
+api GET /slots
+  allow signedIn
+  return s in slots: {id: s.id, name: s.name, mine: none, note: ""} as SlotView
+
+api POST /orders
+  allow signedIn
+  input lines: [NewLine]
+  input total: Number?
+  return {n: count(lines)}
+
+screen Round
+  form "Create" -> POST /rounds then toast "Created"
+    field title: Text "Title"
+    rows products "Product"
+      field name: Text "Name"
+      field price: Money "Price"
+
+screen Order
+  data slots: [SlotView] = GET /slots
+  button "Reload" -> refresh
+  form "Order" -> POST /orders then toast "Ordered"
+    field total: Number? "Slots" = count(slots)
+    rows lines from o in slots: "{o.name}"
+      field slotId: Id = o.id
+      field quantity: Number "Quantity" = o.mine whole min 0 max 9
+      field note: Text? "Note" = o.note
+
+screen Names
+  form "Send" -> POST /names {names: n in [first, second] where n != none: n ?? ""}
+    field first: Text "First"
+    field more: Bool "More"
+    field second: Text? "Second" when more
+
+screen Post
+  state picked: [Id] = []
+  state search: Text = ""
+  state said: Number = 0
+  data parcels: [Parcel] = GET /parcels?search={search}
+  search search "Search"
+  list p in parcels
+    tick picked p.id "Select {p.name}"
+    text p.name
+  empty "No parcels"
+  button "Collect ({count(picked)})" disabled if count(picked) == 0 -> POST /collect {ids: picked} as done then set said = done.count then toast "Collected {done.count}"
+  text "said {said}"
+
+screen Add
+  data parcels: [Parcel] = GET /parcels
+  form "Save" -> POST /parcels then toast "Saved"
+    field name: Text "Name"
+    field shelf: Number "Shelf"
+  list p in parcels
+    text p.name
+
+screen Find
+  state code: Text = ""
+  search code "Code"
+  data box: Box = GET /box?code={code} when code != ""
+  list p in box.items
+    text p.name
+    empty "Nothing in it"
+  text "Box {box.id}"
+
+# A button of a form that asks less than the form's own.
+type Plan
+  id: Id
+  title: Text
+  day: Date?
+  cost: Money?
+  seats: Number?
+  note: Text?
+
+table plans: Plan
+
+api POST /plans
+  allow signedIn
+  input title: Text max 6
+  input day: Date
+  input cost: Money
+  input seats: Number? whole min 1
+  input note: Text
+  add plan: Plan = {title: title, day: day, cost: cost, seats: seats, note: note}
+  return plan
+
+api POST /plans/draft
+  allow signedIn
+  input title: Text max 6
+  input day: Date?
+  input cost: Money?
+  input seats: Number? whole min 1
+  input memo: Text?
+  add plan: Plan = {title: title, day: day, cost: cost, seats: seats, note: memo}
+  return plan
+
+screen Plan
+  title "Plan"
+  form "Send" -> POST /plans then toast "Sent"
+    field title: Text "Title"
+    field day: Date? "Day" typed
+    field cost: Money? "Cost"
+    field seats: Number? "Seats"
+    field note: Text? "Note"
+    button "Draft" -> POST /plans/draft {title: title, day: day, cost: cost, seats: seats, memo: note}

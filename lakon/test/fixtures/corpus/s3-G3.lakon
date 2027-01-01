@@ -1,0 +1,104 @@
+type Policy
+  id: Id
+  title: Text
+  text: Text
+  version: Number
+  updatedAt: DateTime
+
+type Acceptance
+  id: Id
+  policy: Id
+  version: Number
+  person: Id
+  personName: Text
+  at: DateTime
+
+type PolicyView
+  id: Id
+  title: Text
+  text: Text
+  version: Number
+  updatedAt: DateTime
+  accepted: Bool
+
+table policies: Policy
+table acceptances: Acceptance
+
+api GET /policies
+  allow signedIn
+  return p in policies sort p.title: {id: p.id, title: p.title, text: p.text, version: p.version, updatedAt: p.updatedAt, accepted: any(a in acceptances where a.policy == p.id and a.version == p.version and a.person == user.id)}
+
+api GET /policies/{id}
+  allow signedIn
+  load p: Policy = id
+  return {id: p.id, title: p.title, text: p.text, version: p.version, updatedAt: p.updatedAt, accepted: any(a in acceptances where a.policy == p.id and a.version == p.version and a.person == user.id)}
+
+api POST /policies
+  allow admin
+  input title: Text max 100
+  input text: Text max 5000
+  add policy: Policy = {title: title, text: text, version: 1, updatedAt: now}
+  return policy
+
+api POST /policies/{id}/revise
+  allow admin
+  input text: Text max 5000
+  load policy: Policy = id
+  require text != policy.text else "Nothing has changed"
+  set policy.text = text
+  set policy.version = policy.version + 1
+  set policy.updatedAt = now
+  return policy
+
+api POST /policies/{id}/accept
+  allow signedIn
+  input version: Number
+  load policy: Policy = id
+  require version == policy.version else "This policy has changed, read it again"
+  require not any(a in acceptances where a.policy == policy.id and a.version == policy.version and a.person == user.id) else "Already accepted"
+  add acceptance: Acceptance = {policy: policy.id, version: policy.version, person: user.id, personName: user.name, at: now}
+  return acceptance
+
+api GET /policies/{id}/acceptances
+  allow admin
+  load policy: Policy = id
+  return a in acceptances where a.policy == policy.id sort a.version desc, a.at
+
+screen Policies
+  title "Policies"
+  data policies: [PolicyView] = GET /policies
+  let toSign = count(p in policies where not p.accepted)
+  text "{toSign} to sign" heading when toSign > 0
+  text "All signed" heading success when toSign == 0
+  list p in policies sort p.accepted, p.title -> go Policy(p.id)
+    row spread
+      text p.title bold
+      text "v{p.version}" muted
+      badge "Accepted" success when p.accepted
+      badge "Needs your sign-off" warning when not p.accepted
+    empty "No policies"
+  section "Add policy" when user.role == admin
+    form "Add" -> POST /policies then refresh
+      field title: Text "Title" required max 100
+      field text: Text "Text" required max 5000 lines 6
+
+screen Policy(id: Id)
+  title "{policy.title}"
+  data policy: PolicyView = GET /policies/{id}
+  data history: [Acceptance] = GET /policies/{id}/acceptances when user.role == admin
+  state hasRead: Bool = false
+  text policy.title title
+  text "v{policy.version}" muted
+  text policy.text
+  toggle hasRead "I have read this" when not policy.accepted
+  button "Accept" -> POST /policies/{id}/accept {version: policy.version} then set hasRead = false then refresh when hasRead and not policy.accepted
+  section "Revise" when user.role == admin
+    form "Revise" -> POST /policies/{id}/revise then set hasRead = false then refresh
+      field text: Text "Text" = policy.text required max 5000 lines 8
+  section "Acceptances" when user.role == admin
+    list a in history
+      row spread
+        text a.personName bold
+        text "v{a.version}" muted
+        text a.at as datetime muted
+      empty "Nobody has accepted yet"

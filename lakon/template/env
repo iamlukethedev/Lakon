@@ -1,0 +1,3 @@
+# Where the app finds the server while you develop. `lakon dev` prints the value to use. A release build
+# does not read this file: give it EXPO_PUBLIC_API_URL=https://... on the command or in .env.production.
+EXPO_PUBLIC_API_URL=http://localhost:3000

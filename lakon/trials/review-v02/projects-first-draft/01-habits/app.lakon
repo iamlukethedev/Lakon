@@ -1,0 +1,82 @@
+# Personal habit tracker
+app "Habits"
+  tabs Habits, Progress
+
+type Habit
+  id: Id
+  name: Text
+  goal: Number
+  done: Number
+  lastDone: Date?
+  archived: Bool
+
+table habits: Habit
+
+api GET /habits
+  allow anyone
+  input archived: Bool = false
+  return h in habits where h.archived == archived sort h.lastDone, h.name
+
+api POST /habits
+  allow anyone
+  input name: Text max 60
+  input goal: Number = 7 min 1 max 100
+  add habit: Habit = {name: name, goal: goal, done: 0, archived: false}
+  return habit
+
+api GET /habits/{id}
+  allow anyone
+  load habit: Habit = id
+  return habit
+
+api POST /habits/{id}/done
+  allow anyone
+  load habit: Habit = id
+  require habit.lastDone != today else "Already done today"
+  set habit.done = habit.done + 1
+  set habit.lastDone = today
+  return habit
+
+api DELETE /habits/{id}
+  allow anyone
+  load habit: Habit = id
+  remove habit
+
+screen Habits
+  title "Habits"
+  data habits: [Habit] = GET /habits
+  state query: Text = ""
+  search query "Find a habit"
+  list h in habits where h.name contains query -> go HabitDetail(h.id)
+    row spread
+      column
+        text h.name bold
+        text "{h.done} of {h.goal}" small muted
+      button "Done" -> POST /habits/{h.id}/done then toast "Nice work" then refresh
+    text "Last done {h.lastDone as date}" small when h.lastDone != none
+    empty "No habits yet"
+  button "New habit" -> go NewHabit
+
+screen NewHabit
+  title "New habit"
+  form "Create" -> POST /habits then toast "Created" then back
+    field name: Text "Name" required max 60
+    field goal: Number "Times" = 7 required min 1 max 100
+
+screen HabitDetail(id: Id)
+  title habit.name
+  data habit: Habit = GET /habits/{id}
+  card
+    stat "Done" habit.done
+    stat "Progress" habit.done / habit.goal as percent
+    text habit.lastDone as date muted
+  button "Delete" danger -> confirm "Delete this habit?" then DELETE /habits/{id} then back
+
+screen Progress
+  title "Progress"
+  data habits: [Habit] = GET /habits
+  grid 2
+    stat "Habits" count(habits)
+    stat "Reached goal" count(h in habits where h.done >= h.goal) success
+  section "By habit"
+    bars h in habits: h.name, h.done

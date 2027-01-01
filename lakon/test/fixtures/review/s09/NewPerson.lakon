@@ -1,0 +1,18 @@
+screen NewPerson(managerName: Text?)
+  title "New person"
+  data people: [Person] = GET /people
+  form "Add person" -> POST /people then go People
+    field name: Text "Full name" required min 2 max 80
+    field role: admin | dispatcher | driver "Role" = driver
+    field salary: Money "Salary" required min 1000 when role != driver
+    field rate: Money "Day rate" required min 1 when role == driver
+    field start: Date "Start date" = today required
+    field end: Date? "End date" min start
+    field manager: Text? "Manager" = managerName
+
+screen People
+  title "People"
+  data people: [Person] = GET /people
+  list p in people
+    text "{p.name} joined {p.joined as date}"
+  button "Add" -> go NewPerson(none)

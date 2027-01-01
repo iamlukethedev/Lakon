@@ -1,0 +1,87 @@
+# Optional arithmetic, `whole`, `data ... when`, clock schedules and field names that are Lakon words.
+app "A"
+  tabs Main, Admin
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+
+type Item
+  id: Id
+  n: Number?
+  from: Text
+  to: Text?
+  sort: Number
+
+table items: Item
+
+type Total
+  id: Id
+  of: Number
+
+table totals: Total
+
+api GET /items
+  allow signedIn
+  input from: Text?
+  input when: Number? whole min 0
+  return i in items where from == none or i.from contains from sort i.from
+
+api GET /totals
+  allow admin
+  return totals
+
+api POST /items
+  allow signedIn
+  input n: Number? whole
+  input from: Text
+  add item: Item = {n: n, from: from, to: none, sort: 1}
+  return {double: n * 2, half: floor(n / 2), up: ceil(n / 2), near: round(-n), last: {n: n} if n != none else none}
+
+flow morning every day at 08:00
+  add total: Total = {of: count(items)}
+
+flow weekly every monday at 17:30
+  for t in totals where t.of < 0
+    remove t
+
+api GET /totals/{id}
+  allow signedIn
+  load total: Total = id
+  return total
+
+screen Detail
+  data totals: [Total] = GET /totals when user.role == admin
+  data one: Total? = GET /totals/{first(totals).id} when first(totals) != none
+  let counts = {all: count(totals), big: 1}
+  text "{counts.all} {one.of}"
+  text "a" danger if counts.big > 1 else (warning if counts.big > 0 else muted)
+  list t in totals
+    text t.of
+
+screen Main
+  state q: Text = ""
+  state page: Number = 1
+  data items: [Item] = GET /items?from={q}&when={page}
+  data totals: [Total] = GET /totals when user.role == admin
+  let sized = t in totals where t.of > 0
+  search q "Find"
+  button "Next" -> set page = page + 1
+  list i in items
+    text "{i.from} {i.n * 2}"
+  section "Totals" when user.role == admin and count(totals) > 0
+    text "{count(sized)}"
+    list t in totals
+      text t.of
+  form "Add" -> POST /items
+    field n: Number? "How many" whole
+    field from: Text "From" required
+
+screen Admin
+  data totals: [Total] = GET /totals
+  list t in totals
+    text t.of

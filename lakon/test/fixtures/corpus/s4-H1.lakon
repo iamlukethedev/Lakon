@@ -1,0 +1,73 @@
+type Found
+  id: Id
+  item: Text
+  place: Text
+  foundOn: Date
+  status: held | returned | discarded
+  claimedBy: Text?
+  closedOn: Date?
+
+table found: Found
+
+api GET /found
+  allow staff, manager
+  input status: held | returned | discarded = held
+  input search: Text?
+  return f in found where f.status == status and (search == none or f.item contains search or f.place contains search) sort f.foundOn desc, f.item, f.place
+
+api POST /found
+  allow staff
+  input item: Text max 80
+  input place: Text max 80
+  input foundOn: Date
+  require foundOn <= today else "Date is in the future"
+  add thing: Found = {item: item, place: place, foundOn: foundOn, status: held}
+  return thing
+
+api POST /found/{id}/return
+  allow staff, manager
+  input claimedBy: Text max 80
+  load thing: Found = id
+  require thing.status == held else "No longer held"
+  set thing.status = returned
+  set thing.claimedBy = claimedBy
+  set thing.closedOn = today
+  return thing
+
+api POST /found/{id}/discard
+  allow manager
+  load thing: Found = id
+  require thing.status == held else "No longer held"
+  require thing.foundOn <= today - 28d else "Keep it for 28 days"
+  set thing.status = discarded
+  set thing.closedOn = today
+  return thing
+
+screen LostProperty
+  title "Lost property"
+  state status: held | returned | discarded = held
+  state search: Text = ""
+  state returning: Id? = none
+  data things: [Found] = GET /found?status={status}&search={search}
+  select status "Status"
+  search search "Search item or place"
+  list f in things
+    card
+      row spread
+        text f.item bold
+        badge f.status
+      text f.place
+      text f.foundOn as date muted
+      text "Returned to {f.claimedBy}" when f.status == returned
+      row
+        button "Return" -> set returning = f.id when f.status == held
+        button "Discard" danger -> POST /found/{f.id}/discard when f.status == held and user.role == manager
+      column when returning == f.id and f.status == held
+        form "Confirm return" -> POST /found/{f.id}/return then set returning = none
+          field claimedBy: Text "Claimed by" required max 80
+    empty "Nothing here"
+  section "Add found item" when user.role == staff
+    form "Add" -> POST /found
+      field item: Text "Item" required max 80
+      field place: Text "Place" required max 80
+      field foundOn: Date "Found on" = today required

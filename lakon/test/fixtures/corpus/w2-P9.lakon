@@ -1,0 +1,82 @@
+# Annual leave
+
+type Leave
+  id: Id
+  person: Id
+  personName: Text
+  email: Email
+  first: Date
+  last: Date
+  days: Number
+  status: booked | cancelled
+
+type LeaveSummary
+  remaining: Number
+  items: [Leave]
+
+table leaves: Leave
+
+flow emailLeave(l: Leave)
+  send email to l.email "Leave booked" "Your leave from {l.first as date} to {l.last as date} is booked: {l.days} days." retry 3
+
+api POST /leave
+  allow signedIn
+  input first: Date
+  input last: Date
+  let span = days(first, last)
+  let dates = d in range(0, 366) where d <= span: first + (d * 1d)
+  let workDates = w in dates where weekday(w) <= 5
+  let workdays = count(workDates)
+  let used = sum(x in leaves where x.person == user.id and x.status == booked and year(x.first) == year(first): x.days)
+  require last >= first else "Last day is before first day"
+  require first > today else "Leave must start after today"
+  require workdays > 0 else "No working days selected"
+  require not any(x in leaves where x.person == user.id and x.status == booked and x.first <= last and x.last >= first) else "Overlaps your other leave"
+  require not any(w in workDates where count(x in leaves where x.status == booked and x.person != user.id and x.first <= w and x.last >= w) >= 2) else "Two people are already off"
+  require used + workdays <= 25 else "Not enough days left"
+  add l: Leave = {person: user.id, personName: user.name, email: user.email, first: first, last: last, days: workdays, status: booked}
+  run emailLeave(l)
+
+api GET /leave/mine
+  allow signedIn
+  let used = sum(x in leaves where x.person == user.id and x.status == booked and year(x.first) == year(today): x.days)
+  let mine = x in leaves where x.person == user.id sort x.first desc
+  return {remaining: 25 - used, items: mine}
+
+api POST /leave/{id}/cancel
+  allow signedIn
+  load l: Leave = id
+  require l.person == user.id else 403 "Not your leave"
+  require l.status == booked and l.first > today else "Cannot be cancelled"
+  set l.status = cancelled
+
+api GET /leave/day
+  allow manager
+  input date: Date
+  return l in leaves where l.status == booked and l.first <= date and l.last >= date sort l.personName
+
+screen MyLeave
+  title "My leave"
+  data mine: LeaveSummary = GET /leave/mine
+  text "{mine.remaining} days left" heading
+  form "Book leave" -> POST /leave then toast "Leave booked" then refresh
+    field first: Date "First day" required
+    field last: Date "Last day" required
+  list l in mine.items
+    row spread
+      text "{l.first as date} to {l.last as date}" bold
+      text "{l.days} days"
+      badge l.status
+      button "Cancel" -> POST /leave/{l.id}/cancel then refresh when l.status == booked and l.first > today
+    empty "No leave booked"
+
+screen WhoIsOff
+  title "Who is off"
+  state day: Date = today
+  date day "Date"
+  data onLeave: [Leave] = GET /leave/day?date={day}
+  list l in onLeave
+    row spread
+      text l.personName bold
+      text "{l.first as date} to {l.last as date}"
+    empty "Everyone is in"

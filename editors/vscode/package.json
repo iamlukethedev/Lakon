@@ -1,0 +1,106 @@
+{
+  "name": "lakon",
+  "displayName": "Lakon",
+  "description": "Lakon language support: highlighting, snippets and problems from `lakon check`.",
+  "version": "0.8.0",
+  "publisher": "iamlukethedev",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:lakon"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Highlighting and snippets work. `lakon check` is only run in trusted workspaces.",
+      "restrictedConfigurations": [
+        "lakon.cliPath",
+        "lakon.projectPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "`lakon check` needs files on disk."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "lakon",
+        "aliases": [
+          "Lakon",
+          "lakon"
+        ],
+        "extensions": [
+          ".lakon"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "lakon",
+        "scopeName": "source.lakon",
+        "path": "./syntaxes/lakon.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "lakon",
+        "path": "./snippets/lakon.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "lakon.check",
+        "title": "Lakon: Check Project"
+      }
+    ],
+    "configuration": {
+      "title": "Lakon",
+      "properties": {
+        "lakon.cliPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Path to the `lakon` command. A relative path is taken from the workspace folder; a `.ts` or `.js` file is run with `node`. Empty uses `node_modules/.bin/lakon` in the workspace if present, else `lakon` on PATH."
+        },
+        "lakon.projectPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Folder to check, relative to the workspace folder. Empty checks the whole workspace folder."
+        },
+        "lakon.timeout": {
+          "type": "number",
+          "default": 15000,
+          "minimum": 1000,
+          "scope": "resource",
+          "description": "Milliseconds before a check is stopped."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[lakon]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
+  }
+}

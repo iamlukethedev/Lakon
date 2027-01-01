@@ -1,0 +1,32 @@
+{
+  "name": "lakon",
+  "version": "0.8.0",
+  "description": "A small language AI models write to describe apps, compiled to an Expo client and a Node server.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "lakon": "bin/lakon.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "server/*.ts",
+    "server/site/*.ts",
+    "template",
+    "SPEC.md",
+    "APP.md",
+    "FEATURE.md",
+    "SITE.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "TZ=Pacific/Auckland node --test \"test/**/*.test.ts\"",
+    "typecheck": "node ../app/node_modules/typescript/bin/tsc -p ."
+  }
+}

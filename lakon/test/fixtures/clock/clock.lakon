@@ -1,0 +1,83 @@
+# Screens that read the clock, whose runtime behaviour the app tests check.
+app "Clock"
+  home Board
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: staff | admin
+
+table people: Person
+
+type Task
+  id: Id
+  name: Text
+  due: Date
+  at: DateTime
+
+type NewTask
+  name: Text max 20
+  due: Date
+
+table tasks: Task
+
+api GET /tasks
+  allow signedIn
+  return t in tasks sort t.name
+
+api GET /tasks/on
+  allow signedIn
+  input day: Date
+  return t in tasks where t.due == day
+
+api POST /tasks
+  allow signedIn
+  input name: Text max 20
+  input due: Date
+  add task: Task = {name: name, due: due, at: now}
+  return task
+
+api DELETE /tasks/{id}
+  allow signedIn
+  load task: Task = id
+  remove task
+  return {ok: true}
+
+screen Board
+  title "Board"
+  data tasks = GET /tasks
+  state shown: Date = today
+  state picked: [Id] = []
+  let tomorrow = today + 1d
+  text "Today is {today as iso}"
+  date shown "Shown"
+  list t in tasks
+    card
+      text t.name
+      text "Overdue" danger when t.due < today
+      tick picked t.id t.name
+      button "Remove" -> confirm "Remove {t.name}?" then DELETE /tasks/{t.id} when t.at >= now - 10m
+  form "Add" -> POST /tasks
+    field name: Text "Name" max 20
+    field due: Date "Due" = tomorrow min today
+  button "Next" -> go Daily
+
+screen Daily
+  data tasks = GET /tasks/on?day={today}
+  text "On {today as iso}"
+  form "Add" -> POST /tasks
+    field name: Text "Name" max 20
+    field due: Date "Due" = today
+  list t in tasks
+    text t.name
+
+screen Blank
+  form "Add" -> POST /tasks
+    field name: Text "Name" max 20
+    field due: Date "Due" = today
+
+screen Still
+  data tasks = GET /tasks
+  list t in tasks
+    text t.name

@@ -1,0 +1,18 @@
+screen Habits
+  title "Habits"
+  data habits: [Habit] = GET /habits
+  let pending = h in habits where not (h.lastDone != none and h.lastDone == today) sort h.name
+  let done = h in habits where h.lastDone != none and h.lastDone == today sort h.name
+  text "{count(done)} of {count(habits)} done today" heading
+  text "No habits yet" muted when count(habits) == 0
+  list h in pending -> go HabitDetail(h.id)
+    row spread
+      column
+        text h.name bold
+        text "{h.streak} day streak"
+      button "Done" -> POST /habits/{h.id}/done then refresh
+  list h in done -> go HabitDetail(h.id)
+    column
+      text h.name bold
+      text "{h.streak} day streak"
+  button "New habit" -> go NewHabit

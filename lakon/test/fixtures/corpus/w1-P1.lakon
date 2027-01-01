@@ -1,0 +1,83 @@
+# Ideas board
+
+type Idea
+  id: Id
+  title: Text
+  detail: Text?
+  area: office | product | social
+  author: Id
+  votes: Number
+  createdAt: DateTime
+
+type Vote
+  id: Id
+  idea: Id
+  person: Id
+
+type IdeaRow
+  id: Id
+  title: Text
+  detail: Text?
+  area: office | product | social
+  author: Id
+  votes: Number
+  createdAt: DateTime
+  voted: Bool
+
+type Board
+  votesLeft: Number
+  ideas: [IdeaRow]
+
+table ideas: Idea
+table ideaVotes: Vote
+
+api GET /ideas
+  allow signedIn
+  input area: office | product | social?
+  let shown = i in ideas where area == none or i.area == area sort i.createdAt desc: {id: i.id, title: i.title, detail: i.detail, area: i.area, author: i.author, votes: i.votes, createdAt: i.createdAt, voted: any(v in ideaVotes where v.idea == i.id and v.person == user.id)}
+  return {votesLeft: 3 - count(v in ideaVotes where v.person == user.id), ideas: shown}
+
+api POST /ideas
+  allow signedIn
+  input title: Text min 1 max 80
+  input detail: Text? max 500
+  input area: office | product | social
+  add idea: Idea = {title: title, detail: detail, area: area, author: user.id, votes: 0, createdAt: now}
+  return idea
+
+api POST /ideas/{id}/vote
+  allow signedIn
+  load idea: Idea = id
+  require idea.author != user.id else "You cannot vote for your own idea"
+  require not any(v in ideaVotes where v.idea == idea.id and v.person == user.id) else "Already voted"
+  require count(v in ideaVotes where v.person == user.id) < 3 else "You have used all 3 votes"
+  add vote: Vote = {idea: idea.id, person: user.id}
+  set idea.votes = idea.votes + 1
+
+api POST /ideas/{id}/unvote
+  allow signedIn
+  load idea: Idea = id
+  let mine = first(v in ideaVotes where v.idea == idea.id and v.person == user.id)
+  require mine != none else "Not voted"
+  remove mine
+  set idea.votes = idea.votes - 1
+
+screen Ideas
+  title "Ideas"
+  state area: office | product | social? = none
+  data board: Board = GET /ideas?area={area}
+  text "Votes left: {board.votesLeft}" bold
+  select area "Area"
+  list i in board.ideas
+    card
+      row spread
+        text i.title bold
+        badge i.area
+      text "{i.votes} votes" muted
+      button "Vote" -> POST /ideas/{i.id}/vote then refresh when not i.voted and i.author != user.id
+      button "Remove vote" -> POST /ideas/{i.id}/unvote then refresh when i.voted
+    empty "No ideas yet"
+  form "Add idea" -> POST /ideas then refresh
+    field title: Text "Title" required max 80
+    field detail: Text? "Detail" lines 4 max 500
+    field area: office | product | social "Area" = office

@@ -1,0 +1,10 @@
+app "Library"
+  users people: Person
+  home SCREEN
+
+type Person
+  id: Id
+  email: Email
+  role: member
+
+table people: Person

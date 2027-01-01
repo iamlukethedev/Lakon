@@ -1,0 +1,108 @@
+type Candidate
+  id: Id
+  name: Text
+  position: Text
+  stage: applied | screened | interviewed | hired | rejected
+  owner: Id
+  addedOn: Date
+  closedOn: Date?
+
+type Change
+  id: Id
+  candidate: Id
+  from: applied | screened | interviewed | hired | rejected
+  to: applied | screened | interviewed | hired | rejected
+  byName: Text
+  at: DateTime
+
+type HiringNumbers
+  applied: Number
+  screened: Number
+  interviewed: Number
+  hired: Number
+  rejected: Number
+  daysToHire: Number?
+
+table candidates: Candidate
+table changes: Change
+
+api GET /candidates
+  allow agent, manager
+  input stage: applied | screened | interviewed | hired | rejected?
+  return c in candidates where (user.role == manager or c.owner == user.id) and (stage == none or c.stage == stage) sort c.addedOn, c.name
+
+api POST /candidates
+  allow agent
+  input name: Text max 80
+  input position: Text max 60
+  add candidate: Candidate = {name: name, position: position, stage: applied, owner: user.id, addedOn: today}
+  return candidate
+
+api POST /candidates/{id}/move
+  allow agent, manager
+  input stage: applied | screened | interviewed | hired | rejected
+  load candidate: Candidate = id
+  require user.role == manager or candidate.owner == user.id else "Not your candidate"
+  require candidate.stage not in [hired, rejected] else "Candidate is closed"
+  require stage == rejected or (candidate.stage == applied and stage == screened) or (candidate.stage == screened and stage == interviewed) or (candidate.stage == interviewed and stage == hired) else "Invalid move"
+  add change: Change = {candidate: candidate.id, from: candidate.stage, to: stage, byName: user.name, at: now}
+  set candidate.stage = stage
+  set candidate.closedOn = today when stage in [hired, rejected]
+  return candidate
+
+api GET /candidates/{id}/history
+  allow agent, manager
+  load candidate: Candidate = id
+  require user.role == manager or candidate.owner == user.id else "Not your candidate"
+  return h in changes where h.candidate == candidate.id sort h.at desc
+
+api GET /candidates/stats
+  allow manager
+  let mean = avg(c in candidates where c.stage == hired and c.closedOn != none: days(c.addedOn, c.closedOn))
+  return {applied: count(c in candidates where c.stage == applied), screened: count(c in candidates where c.stage == screened), interviewed: count(c in candidates where c.stage == interviewed), hired: count(c in candidates where c.stage == hired), rejected: count(c in candidates where c.stage == rejected), daysToHire: floor(mean) if mean != none else none}
+
+screen Candidates
+  title "Candidates"
+  state filter: applied | screened | interviewed | hired | rejected? = none
+  data items: [Candidate] = GET /candidates?stage={filter}
+  select filter "Stage"
+  form "Add candidate" -> POST /candidates {name: name, position: position} then refresh when user.role == agent
+    field name: Text "Name" required max 80
+    field position: Text "Position" required max 60
+  list c in items -> go CandidateHistory(c.id)
+    card
+      row spread
+        text c.name bold
+        badge c.stage
+      text c.position muted
+      row
+        button "Screened" -> POST /candidates/{c.id}/move {stage: screened} then refresh when c.stage == applied
+        button "Interviewed" -> POST /candidates/{c.id}/move {stage: interviewed} then refresh when c.stage == screened
+        button "Hired" -> POST /candidates/{c.id}/move {stage: hired} then refresh when c.stage == interviewed
+        button "Rejected" danger -> POST /candidates/{c.id}/move {stage: rejected} then refresh when c.stage not in [hired, rejected]
+    empty "No candidates"
+  button "Hiring stats" -> go HiringStats when user.role == manager
+
+screen CandidateHistory(id: Id)
+  title "History"
+  data history: [Change] = GET /candidates/{id}/history
+  list h in history
+    card
+      row
+        badge h.from
+        text "to"
+        badge h.to
+      text "{h.byName}, {h.at as datetime}" muted
+    empty "No moves yet"
+
+screen HiringStats
+  title "Hiring stats"
+  data numbers: HiringNumbers = GET /candidates/stats
+  grid 2
+    stat "Applied" numbers.applied
+    stat "Screened" numbers.screened
+    stat "Interviewed" numbers.interviewed
+    stat "Hired" numbers.hired
+    stat "Rejected" numbers.rejected
+  text "Average days to hire: {numbers.daysToHire}" when numbers.daysToHire != none
+  text "No hires yet" when numbers.daysToHire == none

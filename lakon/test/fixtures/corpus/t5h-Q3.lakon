@@ -1,0 +1,92 @@
+type Visit
+  id: Id
+  hostId: Id
+  hostEmail: Email
+  visitor: Text max 80
+  company: Text? max 80
+  day: Date
+  status: expected | arrived | left | missed
+  badge: Number? whole
+  createdAt: DateTime
+
+type NewVisitor
+  visitor: Text max 80
+  company: Text? max 80
+
+table visits: Visit
+
+api POST /visits
+  allow staff
+  input hostEmail: Email
+  input day: Date
+  input visitors: [NewVisitor] min 1 max 8
+  require day >= today else "Date has passed"
+  require not any(v in visitors where count(w in visitors where lower(w.visitor) == lower(v.visitor)) > 1 or count(x in visits where x.day == day and x.status == expected and lower(x.visitor) == lower(v.visitor)) > 0) else "Visitor already expected"
+  let stamp = now
+  for v in visitors
+    add made: Visit = {hostId: user.id, hostEmail: hostEmail, visitor: v.visitor, company: v.company, day: day, status: expected, badge: none, createdAt: stamp}
+  return x in visits where x.createdAt == stamp and x.hostId == user.id
+
+api GET /visits
+  allow staff, reception
+  input day: Date = today
+  return v in visits where v.day == day and (user.role == reception or v.hostId == user.id) sort v.visitor, v.createdAt
+
+api POST /visits/{id}/arrive
+  allow reception
+  load visit: Visit = id
+  require visit.status == expected else "Not expected"
+  require visit.day == today else "Not due today"
+  require count(a in visits where a.status == arrived) < 20 else "No badge free"
+  let badge = first(n in range(1, 20) where count(a in visits where a.status == arrived and a.badge == n) == 0 sort n)
+  set visit.status = arrived
+  set visit.badge = badge
+  run notifyArrival(visit)
+  return visit
+
+api POST /visits/{id}/leave
+  allow reception
+  load visit: Visit = id
+  require visit.status == arrived else "Not arrived"
+  set visit.status = left
+  set visit.badge = none
+  return visit
+
+api DELETE /visits/{id}
+  allow staff
+  load visit: Visit = id
+  require visit.hostId == user.id else 404 "Visit not found"
+  require visit.status == expected else "Cannot remove"
+  remove visit
+
+flow notifyArrival(visit: Visit)
+  send email to visit.hostEmail "{visit.visitor} has arrived" "{visit.visitor} is at reception." retry 3
+
+flow markMissed every 1d
+  for v in visits where v.status == expected and v.day < today
+    set v.status = missed
+
+screen Visitors
+  title "Visitors"
+  state visitDay: Date = today
+  date visitDay "Day"
+  data visits: [Visit] = GET /visits?day={visitDay}
+  section "Invite visitors" when user.role == staff
+    form "Add visitor" -> POST /visits then toast "Visitors added"
+      field hostEmail: Email "Host email" required
+      field day: Date "Day" = today required
+      rows visitors "Visitor" min 1 max 8
+        field visitor: Text "Visitor" required
+        field company: Text? "Company"
+  list v in visits
+    row spread
+      column
+        text v.visitor bold
+        text v.company muted
+      column
+        badge v.status
+        text "Badge {v.badge}" muted when v.status == arrived
+        button "Arrived" when user.role == reception and v.status == expected and v.day == today -> POST /visits/{v.id}/arrive
+        button "Left" when user.role == reception and v.status == arrived -> POST /visits/{v.id}/leave
+        button "Remove" danger when user.role == staff and v.status == expected -> DELETE /visits/{v.id}
+    empty "No visitors"

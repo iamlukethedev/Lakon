@@ -1,0 +1,72 @@
+type Visit
+  id: Id
+  visitor: Text
+  kind: guest | contractor | interview
+  company: Text?
+  hostEmail: Email
+  arrivedAt: DateTime
+  leftAt: DateTime?
+
+table visits: Visit
+
+api POST /visits
+  allow staff
+  input visitor: Text max 80
+  input kind: guest | contractor | interview
+  input company: Text? max 80
+  input hostEmail: Email
+  require not any(v in visits where v.leftAt == none and lower(v.visitor) == lower(visitor)) else "Visitor is already signed in"
+  add visit: Visit = {visitor: visitor, kind: kind, company: company, hostEmail: hostEmail, arrivedAt: now}
+  run announceVisitor(visit)
+  return visit
+
+api POST /visits/{id}/leave
+  allow staff
+  load visit: Visit = id
+  require visit.leftAt == none else "Already signed out"
+  set visit.leftAt = now
+  return visit
+
+api GET /visits/present
+  allow staff
+  return v in visits where v.leftAt == none sort v.visitor
+
+api GET /visits
+  allow admin
+  input day: Date
+  return v in visits where v.arrivedAt >= day and v.arrivedAt <= day sort v.arrivedAt
+
+flow announceVisitor(visit: Visit)
+  send email to visit.hostEmail "Your visitor has arrived: {visit.visitor}" "{visit.visitor} arrived at {visit.arrivedAt as time}." retry 3
+
+screen FrontDesk
+  title "Front desk"
+  data present: [Visit] = GET /visits/present
+  form "Sign in" -> POST /visits then refresh
+    field visitor: Text "Visitor" required max 80
+    field kind: guest | contractor | interview "Kind" = guest required
+    field company: Text? "Company" max 80
+    field hostEmail: Email "Host email" required
+  text "On site: {count(present)}" heading
+  list v in present
+    row spread
+      column
+        text v.visitor bold
+        text "Arrived {v.arrivedAt as time}" muted
+      button "Sign out" -> POST /visits/{v.id}/leave then refresh
+    empty "Nobody on site"
+
+screen VisitHistory
+  title "Visit history"
+  state day: Date = today
+  data history: [Visit] = GET /visits?day={day}
+  date day "Day"
+  list v in history
+    card
+      text v.visitor bold
+      text v.kind
+      text v.company muted
+      text "Arrived {v.arrivedAt as time}"
+      text "Still here" success when v.leftAt == none
+      text "Left {v.leftAt as time}" when v.leftAt != none
+    empty "No visits"

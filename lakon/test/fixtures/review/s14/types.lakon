@@ -1,0 +1,26 @@
+type Item
+  name: Text
+  quantity: Number
+  price: Money
+
+type Order
+  id: Id
+  customer: Text
+  email: Email
+  status: open | shipped | cancelled
+  total: Money
+  discount: Number?
+  createdAt: DateTime
+  dueOn: Date?
+  notes: Text?
+  tags: [Text]
+  items: [Item]
+  paid: Bool
+
+type Person
+  id: Id
+  name: Text
+  role: admin | dispatcher | driver
+  manager: Text?
+  joined: Date
+  salary: Money?

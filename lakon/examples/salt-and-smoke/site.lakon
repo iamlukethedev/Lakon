@@ -1,0 +1,211 @@
+# A cooking club's website, all invented. Run `lakon build . --out site` here, then `node site/server/main.ts`.
+site "Salt & Smoke"
+  theme "#a83c14"
+  menu Recipes, Techniques
+  footer "Salt & Smoke is an invented cooking club, made to show a Lakon site."
+
+type Recipe
+  title: Text
+  summary: Text
+  course: starter | main | bread | sweet
+  meatfree: Bool
+  minutes: Number
+  serves: Number
+  picture: Text
+  cook: Text
+  date: Date
+  ingredients: [Text]
+  steps: [Text]
+
+type Technique
+  title: Text
+  summary: Text
+  date: Date
+  level: basics | further
+  author: Text
+
+content recipes: Recipe from "recipes/*.md"
+content techniques: Technique from "techniques/**/*.md"
+
+type Like
+  id: Id
+  recipe: Text
+  by: Text
+
+type Liked
+  recipe: Text
+
+type Note
+  id: Id
+  recipe: Text
+  name: Text max 60
+  body: Text max 500
+  at: DateTime
+
+type Member
+  id: Id
+  email: Email
+  name: Text? max 60
+
+table likes: Like
+table notes: Note
+table members: Member
+
+api GET /likes
+  allow anyone
+  return l in likes: {recipe: l.recipe}
+
+api GET /notes/{recipe}
+  allow anyone
+  return n in notes where n.recipe == recipe sort n.at desc
+
+api POST /likes/{recipe}
+  allow anyone
+  require not any(l in likes where l.recipe == recipe and l.by == visitor) else "You have already liked this one"
+  add like: Like = {recipe: recipe, by: visitor}
+
+api POST /notes/{recipe}
+  allow anyone
+  input name: Text
+  input body: Text
+  add note: Note = {recipe: recipe, name: name, body: body, at: now}
+
+api POST /members
+  allow anyone
+  input email: Email
+  input name: Text?
+  add member: Member = {email: email, name: name} when not any(m in members where m.email == email)
+
+view RecipeCard(r: Recipe, likes: Number)
+  card
+    image r.picture "{r.title}" wide
+    badge r.course warning
+    text r.title heading
+    text r.summary muted clamp 2
+    text "{r.cook}, {r.minutes} min, {likes} likes" small muted
+
+view TechniqueCard(t: Technique)
+  card
+    badge t.level
+    text t.title heading
+    text t.summary muted
+    text "{readingTime(t.body)} min read" small muted
+
+page Home at "/"
+  title "Cooking over fire"
+  about "Recipes and techniques for cooking over wood and coals, shared by the people who cook them."
+  data likes: [Liked] = GET /likes
+  let fresh = r in recipes sort r.date desc limit 3
+  let loved = r in recipes sort count(l in likes where l.recipe == r.slug) desc limit 5
+  hero "Cook slower. Eat outside." "Recipes and hard-won technique for wood and coals, shared by the people who cook them every weekend."
+    badge "A cooking club" warning
+    image "/files/ribs.svg" "Short ribs on a dark plate" wide
+    button "Browse recipes" -> go Recipes
+    button "Learn the fire" -> go Techniques
+    stat "Recipes" count(recipes)
+    stat "Cooks" count(unique(r in recipes: r.cook))
+    stat "Likes so far" count(likes)
+  section "Fresh from the grate" "Cooked three times before they are written down." -> go Recipes
+    grid 3
+      list r in fresh -> go RecipePage(r.slug)
+        use RecipeCard(r: r, likes: count(l in likes where l.recipe == r.slug))
+  section "Most liked"
+    list r in loved numbered -> go RecipePage(r.slug)
+      text r.title heading
+      text "By {r.cook}, {count(l in likes where l.recipe == r.slug)} likes" small muted
+  section "Start with the technique" "The things every recipe here leans on." -> go Techniques
+    grid 3
+      list t in techniques sort t.date desc limit 3 -> go TechniquePage(t.slug)
+        use TechniqueCard(t: t)
+  quote "The first hour is the fire. Everything after that is patience and company." "Nia Fenwick, who keeps the wood dry"
+  section "One letter a month" "What is in season, what went wrong last weekend, and one recipe worth the wait."
+    form "Join the list" -> POST /members then toast "Thanks, you're on the list"
+      field name: Text? "First name"
+      field email: Email "Email" required
+
+page Recipes at "/recipes"
+  title "Recipes"
+  about "Every recipe on Salt & Smoke, by course and cook, with or without meat."
+  data likes: [Liked] = GET /likes
+  state q: Text = ""
+  state course: starter | main | bread | sweet? = none
+  state cook: Text? = none
+  state meatfree: Bool = false
+  state order: newest | liked = newest
+  let found = r in recipes where (r.title contains q or r.summary contains q) and (course == none or r.course == course) and (cook == none or r.cook == cook) and (not meatfree or r.meatfree) sort r.date desc
+  let shown = (r in found sort count(l in likes where l.recipe == r.slug) desc) if order == liked else found
+  text "Recipes" title
+  text "Cooked at least three times before they are written down." muted
+  search q "Search recipes"
+  select course "Course"
+  select cook "Cook" from unique(r in recipes sort r.cook: r.cook)
+  row
+    toggle meatfree "Meat free"
+    select order "Sort by"
+  text "{count(shown)} recipes" muted
+  grid 3
+    list r in shown -> go RecipePage(r.slug)
+      use RecipeCard(r: r, likes: count(l in likes where l.recipe == r.slug))
+      empty "Nothing matches that. Try fewer words or another course."
+
+page RecipePage(slug: Text) at "/recipes/{slug}"
+  let recipe = first(r in recipes where r.slug == slug)
+  title recipe.title
+  about recipe.summary
+  data likes: [Liked] = GET /likes
+  data notes: [Note] = GET /notes/{slug}
+  let same = r in recipes where r.course == recipe.course and r.slug != recipe.slug limit 3
+  link "All recipes" -> go Recipes
+  text recipe.title title
+  text recipe.summary muted
+  row
+    badge recipe.course warning
+    badge "Meat free" success when recipe.meatfree
+    text "By {recipe.cook}, {recipe.date}" small muted
+  image recipe.picture "{recipe.title}" wide
+  grid 3
+    stat "Minutes" recipe.minutes
+    stat "Serves" recipe.serves
+    stat "Likes" count(l in likes where l.recipe == slug)
+  button "Like this recipe" -> POST /likes/{slug} then toast "Thank you"
+  grid 2
+    section "What you need"
+      list i in recipe.ingredients
+        text i
+    section "How it goes"
+      list s in recipe.steps numbered
+        text s
+  markdown recipe.body
+  section "Notes from the fire"
+    list n in notes
+      text n.body
+      text "{n.name}, {n.at as ago}" small muted
+      empty "No notes yet. Cooked it? Say how it went."
+    form "Add note" -> POST /notes/{slug} then toast "Added. Thank you."
+      field name: Text "Your name" required
+      field body: Text "How did it go?" lines 4 required
+  section "More of the same course" when count(same) > 0
+    grid 3
+      list r in same -> go RecipePage(r.slug)
+        use RecipeCard(r: r, likes: count(l in likes where l.recipe == r.slug))
+
+page Techniques at "/techniques"
+  title "Techniques"
+  about "Fire, salt and embers: the things every recipe here leans on."
+  hero "Fire first" "The things every recipe leans on."
+    image "/files/bread.svg" "Flatbread in a skillet" wide
+  grid 3
+    list t in techniques sort t.date desc -> go TechniquePage(t.slug)
+      use TechniqueCard(t: t)
+
+page TechniquePage(slug: Text) at "/techniques/{slug}"
+  let guide = first(t in techniques where t.slug == slug)
+  title guide.title
+  about guide.summary
+  link "All techniques" -> go Techniques
+  text guide.title title
+  row
+    badge guide.level
+    text "{guide.author}, {readingTime(guide.body)} min read, {guide.date}" small muted
+  contents guide.body
+  markdown guide.body

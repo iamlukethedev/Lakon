@@ -1,0 +1,101 @@
+type Duty
+  id: Id
+  personId: Id
+  personName: Text
+  day: Date
+  slot: early | late
+
+type Swap
+  id: Id
+  duty: Id
+  takerId: Id?
+  takerName: Text?
+  status: offered | taken | approved | refused
+
+type DutyRow
+  id: Id
+  personId: Id
+  personName: Text
+  day: Date
+  slot: early | late
+  swap: Swap?
+
+table duties: Duty
+table swaps: Swap
+
+api GET /duties
+  allow staff, manager
+  let rows = d in duties where d.day >= today sort d.day, d.slot, d.personName: {id: d.id, personId: d.personId, personName: d.personName, day: d.day, slot: d.slot, swap: first(s in swaps where s.duty == d.id and s.status in [offered, taken])}
+  return rows as DutyRow
+
+api GET /people
+  allow manager
+  return people
+
+api POST /duties
+  allow manager
+  input personId: Id
+  input personName: Text max 80
+  input day: Date
+  input slot: early | late
+  require day >= today else "Date has passed"
+  add duty: Duty = {personId: personId, personName: personName, day: day, slot: slot}
+  return duty
+
+api POST /duties/{id}/offer
+  allow staff
+  load duty: Duty = id
+  require duty.personId == user.id else "Not your duty"
+  require duty.day > today else "Too late to swap"
+  require count(s in swaps where s.duty == duty.id and s.status in [offered, taken]) == 0 else "Already offered"
+  add swap: Swap = {duty: duty.id, takerId: none, takerName: none, status: offered}
+  return swap
+
+api POST /swaps/{id}/take
+  allow staff
+  load swap: Swap = id
+  require swap.status == offered else "Not available"
+  load duty: Duty = swap.duty
+  require duty.day > today else "Too late to swap"
+  require count(d in duties where d.personId == user.id and d.day == duty.day) == 0 else "You already work that day"
+  set swap.status = taken
+  set swap.takerId = user.id
+  set swap.takerName = user.name
+  return swap
+
+api POST /swaps/{id}/decide
+  allow manager
+  input approve: Bool
+  load swap: Swap = id
+  require swap.status == taken else "Nothing to decide"
+  load duty: Duty = swap.duty
+  require (not approve) or count(d in duties where d.personId == swap.takerId and d.day == duty.day) == 0 else "Taker already works that day"
+  set swap.status = approved when approve
+  set duty.personId = swap.takerId when approve and swap.takerId != none
+  set duty.personName = swap.takerName when approve and swap.takerName != none
+  set swap.status = refused when not approve
+  return swap
+
+screen Rota
+  title "Rota"
+  data rota: [DutyRow] = GET /duties
+  data colleagues: [Person] = GET /people when user.role == manager
+  let days = unique(r in rota: r.day)
+  list d in days
+    text d as date heading
+    list r in rota where r.day == d
+      row spread
+        text r.personName bold
+        text r.slot muted
+      text "{r.personName} to {r.swap.takerName}" warning when user.role == manager and r.swap != none and r.swap.status == taken
+      row
+        button "Offer" -> POST /duties/{r.id}/offer when user.role == staff and r.personId == user.id and r.day > today and r.swap == none
+        button "Take" -> POST /swaps/{r.swap.id}/take when user.role == staff and r.swap != none and r.swap.status == offered and r.personId != user.id
+        button "Approve" -> POST /swaps/{r.swap.id}/decide {approve: true} when user.role == manager and r.swap != none and r.swap.status == taken
+        button "Refuse" -> POST /swaps/{r.swap.id}/decide {approve: false} when user.role == manager and r.swap != none and r.swap.status == taken
+    empty "No duties"
+  form "Add duty" -> POST /duties then toast "Duty added" when user.role == manager
+    field personId: Id "Person" from p in colleagues: p.name required
+    field personName: Text "Name" max 80 required
+    field day: Date "Day" = today required
+    field slot: early | late "Slot" = early required

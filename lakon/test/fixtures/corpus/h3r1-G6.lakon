@@ -1,0 +1,122 @@
+type Team
+  id: Id
+  name: Text
+  withdrawn: Bool
+
+type Match
+  id: Id
+  home: Id
+  away: Id
+  playedOn: Date
+  homeGoals: Number
+  awayGoals: Number
+
+type MatchRow
+  id: Id
+  home: Id
+  away: Id
+  playedOn: Date
+  homeGoals: Number
+  awayGoals: Number
+  homeName: Text?
+  awayName: Text?
+
+type TableRow
+  team: Text
+  played: Number
+  won: Number
+  drawn: Number
+  lost: Number
+  for: Number
+  against: Number
+  difference: Number
+  points: Number
+  position: Number
+
+table teams: Team
+table matches: Match
+
+# Teams
+
+api GET /teams
+  allow anyone
+  return t in teams sort t.name
+
+api POST /teams
+  allow admin
+  input name: Text max 40
+  require not any(t in teams where lower(t.name) == lower(name)) else "Team name taken"
+  add team: Team = {name: name, withdrawn: false}
+  return team
+
+api POST /teams/{id}/withdraw
+  allow admin
+  load team: Team = id
+  require not team.withdrawn else "Already withdrawn"
+  set team.withdrawn = true
+  return team
+
+# Matches
+
+api POST /matches
+  allow admin, manager
+  input home: Id
+  input away: Id
+  input playedOn: Date
+  input homeGoals: Number whole min 0 max 50
+  input awayGoals: Number whole min 0 max 50
+  require home != away else "A team cannot play itself"
+  require playedOn <= today else "Date is in the future"
+  load homeTeam: Team = home
+  load awayTeam: Team = away
+  require not homeTeam.withdrawn and not awayTeam.withdrawn else "Team has withdrawn"
+  require not any(m in matches where m.home == home and m.away == away) else "These teams have already met at that venue"
+  add game: Match = {home: home, away: away, playedOn: playedOn, homeGoals: homeGoals, awayGoals: awayGoals}
+  return game
+
+api GET /matches
+  allow anyone
+  let counting = m in matches where not any(w in teams where w.withdrawn and (w.id == m.home or w.id == m.away))
+  let listed = g in counting: {id: g.id, home: g.home, away: g.away, playedOn: g.playedOn, homeGoals: g.homeGoals, awayGoals: g.awayGoals, homeName: first(t in teams where t.id == g.home).name, awayName: first(t in teams where t.id == g.away).name}
+  return l in listed sort l.playedOn desc, l.homeName
+
+# Table
+
+api GET /table
+  allow anyone
+  let counting = m in matches where not any(w in teams where w.withdrawn and (w.id == m.home or w.id == m.away))
+  let base = t in teams where not t.withdrawn: {team: t.name, played: count(m in counting where m.home == t.id or m.away == t.id), won: count(m in counting where (m.home == t.id and m.homeGoals > m.awayGoals) or (m.away == t.id and m.awayGoals > m.homeGoals)), drawn: count(m in counting where (m.home == t.id or m.away == t.id) and m.homeGoals == m.awayGoals), lost: count(m in counting where (m.home == t.id and m.homeGoals < m.awayGoals) or (m.away == t.id and m.awayGoals < m.homeGoals)), for: sum(m in counting where m.home == t.id: m.homeGoals) + sum(m in counting where m.away == t.id: m.awayGoals), against: sum(m in counting where m.home == t.id: m.awayGoals) + sum(m in counting where m.away == t.id: m.homeGoals)}
+  let rows = b in base: {team: b.team, played: b.played, won: b.won, drawn: b.drawn, lost: b.lost, for: b.for, against: b.against, difference: b.for - b.against, points: b.won * 3 + b.drawn}
+  let ranked = r in rows sort r.points desc, r.difference desc, r.for desc, r.team: {team: r.team, played: r.played, won: r.won, drawn: r.drawn, lost: r.lost, for: r.for, against: r.against, difference: r.difference, points: r.points, position: 1 + count(o in rows where o.points > r.points or (o.points == r.points and o.difference > r.difference) or (o.points == r.points and o.difference == r.difference and o.for > r.for))}
+  return ranked
+
+# Screens
+
+screen Table
+  title "Table"
+  data standings: [TableRow] = GET /table
+  list r in standings
+    row spread
+      text r.position bold
+      text r.team
+      text r.played
+      text r.difference
+      text r.points bold
+    empty "No teams yet"
+
+screen Results
+  title "Results"
+  data results: [MatchRow] = GET /matches
+  data teamList: [Team] = GET /teams
+  list m in results
+    row spread
+      text "{m.homeName} {m.homeGoals}-{m.awayGoals} {m.awayName}" bold
+      text m.playedOn as date muted
+    empty "No results yet"
+  section "Record a result" when user.role == admin or user.role == manager
+    form "Save result" -> POST /matches then toast "Result saved" then refresh
+      field home: Id "Home" from t in teamList where not t.withdrawn: t.name required
+      field away: Id "Away" from t in teamList where not t.withdrawn: t.name required
+      field playedOn: Date "Played on" = today required max today
+      field homeGoals: Number "Home goals" = 0 required min 0 max 50 whole
+      field awayGoals: Number "Away goals" = 0 required min 0 max 50 whole

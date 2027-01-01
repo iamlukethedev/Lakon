@@ -1,0 +1,9 @@
+# Two-feature token study
+
+A small practice comparison requested separately from the paused ten-app qualification plan. This does not qualify a release or measure full app correctness. Freeze the two briefs, prompts and checks before sending anything. Keep the compiler, React Native component library, Node runtime, reference materials and o200k_base counter fixed during the comparison. The two new briefs were written for this exercise, with knowledge of both languages.
+
+Give each of the seven requested models the same reading list and locker claim tasks in both languages. Use four independent fresh sessions per model, high effort, no tools or feedback. Reverse language order across tasks. Use the existing Claude and Codex clients with their default output limits and a common 15 minute time limit per response. No paid retries, repairs, replacements or best-of selection. Check the model reported by Claude and record GPT selections as requested since the client need not echo model identity.
+
+Count first-answer source inside the required code fences, including whitespace, separately per file. Use the sum for both tasks per language. Report 100 × (TypeScript − Lakon) / TypeScript. Include code that fails checks. Flag missing or malformed pairs and do not report a saving for an incomplete model. Keep prompt and full reply text counts separate. No claim about billed tokens, hidden reasoning or cost.
+
+Check Lakon compilation and strict TypeScript for both client and server on each answer. Against a temporary database check unsigned requests, exclusion of finished and foreign books, book calculation and ordering, empty results, available locker projection and ordering, missing IDs, already taken errors, racing claims, stored ownership and refresh results. Do not claim full screen correctness from type checks or API tests.

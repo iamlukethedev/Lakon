@@ -1,0 +1,14 @@
+app "Workplace"
+  home Home
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | manager | agent | staff | cleaner | member
+
+table people: Person
+
+screen Home
+  title "Home"
+  text "Home"

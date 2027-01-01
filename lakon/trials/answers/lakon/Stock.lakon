@@ -1,0 +1,17 @@
+screen Stock
+  title "Stock"
+  data products: [Product] = GET /products
+  data categories: [CategoryCount] = GET /products/categories
+  state query: Text = ""
+  state show: all | low | out = all
+  search query "Search products"
+  select show "Show"
+  list p in products where p.name contains query and (show == all or (show == low and p.quantity > 0 and p.quantity <= p.reorderLevel) or (show == out and p.quantity == 0)) sort p.name -> go ProductDetail(p.id)
+    text p.name bold
+    text p.sku small muted
+    text "{p.quantity} in stock" danger when p.quantity == 0
+    text "{p.quantity} in stock" warning when p.quantity > 0 and p.quantity <= p.reorderLevel
+    text "{p.quantity} in stock" when p.quantity != 0 and p.quantity > p.reorderLevel
+    empty "No products found"
+  section "By category"
+    bars c in categories: c.name, c.count

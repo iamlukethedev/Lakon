@@ -1,0 +1,10 @@
+screen EditCustomer(id: Id)
+  title "Edit customer"
+  data customer: Customer = GET /customers/{id}
+  form "Save" -> PUT /customers/{id} then toast "Saved" then back
+    field name: Text "Name" = customer.name
+    field email: Email "Email" = customer.email
+    field phone: Text? "Phone" = customer.phone
+    field tier: basic | plus | enterprise "Tier" = customer.tier
+    field marketing: Bool "Marketing opt-in" = customer.marketing
+  button "Delete customer" danger -> confirm "Delete this customer?" then DELETE /customers/{id} then back

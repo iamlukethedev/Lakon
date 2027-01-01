@@ -1,0 +1,56 @@
+app "Shared pantry"
+  users people: Person
+  home Pantry
+  theme "#984415"
+
+type Person
+  id: Id
+  username: Text
+  password: Password
+  role: keeper | member
+
+type Supply
+  id: Id
+  name: Text max 50
+  units: Number whole min 0
+
+table supplies: Supply
+
+api GET /supplies
+  allow signedIn
+  return s in supplies sort s.units, s.name
+
+api POST /supplies
+  allow keeper
+  input name: Text max 50
+  require not any(s in supplies where lower(s.name) == lower(name)) else "Already listed"
+  add item: Supply = {name: name, units: 0}
+  return item
+
+api POST /supplies/{id}/restock
+  allow keeper
+  load item: Supply = id
+  set item.units = item.units + 1
+  return item
+
+api POST /supplies/{id}/take
+  allow signedIn
+  load item: Supply = id
+  require item.units > 0 else "None left"
+  set item.units = item.units - 1
+  return item
+
+screen Pantry
+  data stock = GET /supplies
+  form "Add product" -> POST /supplies when user.role == keeper
+    field name: Text "Product name" required
+  list s in stock
+    card
+      row spread
+        text s.name heading
+        badge "{s.units} left" warning if s.units == 0 else success
+      row
+        button "Take one" disabled if s.units == 0 -> POST /supplies/{s.id}/take
+        button "Add one" -> POST /supplies/{s.id}/restock when user.role == keeper
+    empty "No products yet"
+  button "Sign out" quiet -> signOut

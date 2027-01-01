@@ -1,0 +1,16 @@
+api GET /me
+  allow signedIn
+  load me: Person = user.id
+  return me
+
+api GET /people
+  allow admin
+  return p in people sort p.name
+
+api POST /people
+  allow admin
+  input name: Text max 80
+  input email: Email
+  input role: agent | admin | customer
+  add person: Person = {name: name, email: email, role: role}
+  return person

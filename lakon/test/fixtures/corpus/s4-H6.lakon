@@ -1,0 +1,144 @@
+type Round
+  id: Id
+  title: Text
+  closesOn: Date
+  status: open | closed
+  createdAt: DateTime
+
+type Product
+  id: Id
+  round: Id
+  name: Text
+  price: Money
+  minimum: Number
+  position: Number
+
+type ProductOrder
+  id: Id
+  product: Id
+  personId: Id
+  email: Email
+  quantity: Number
+
+type NewProduct
+  name: Text
+  price: Number
+  minimum: Number
+
+type RoundView
+  id: Id
+  title: Text
+  closesOn: Date
+  status: open | closed
+
+type ProductView
+  id: Id
+  round: Id
+  name: Text
+  price: Money
+  minimum: Number
+  ordered: Number
+  mine: Number
+  confirmed: Bool
+
+type CurrentRound
+  round: RoundView?
+  products: [ProductView]
+  myTotal: Money
+
+table rounds: Round
+table items: Product
+table orders: ProductOrder
+
+api POST /rounds
+  allow manager
+  input title: Text max 60
+  input closesOn: Date
+  input products: [NewProduct]
+  require count(products) >= 1 and count(products) <= 10 else 400 "A round needs 1 to 10 products"
+  require not any(p in products where replace(p.name, " ", "") == "") else 400 "Each product needs a name"
+  require not any(p in products where p.price < 0.10 or p.price > 100 or round(p.price, 2) != p.price) else 400 "Price must be 0.10 to 100 in whole pence"
+  require not any(p in products where p.minimum < 1 or p.minimum > 100 or floor(p.minimum) != p.minimum) else 400 "Minimum must be a whole number from 1 to 100"
+  require closesOn >= today else "Closing date has passed"
+  add created: Round = {title: title, closesOn: closesOn, status: open, createdAt: now}
+  for p in products
+    add item: Product = {round: created.id, name: p.name, price: p.price, minimum: p.minimum, position: count(x in items where x.round == created.id)}
+  return created as RoundView
+
+api GET /rounds/current
+  allow member, manager
+  let newest = first(r in rounds sort r.createdAt desc)
+  let views = p in items where p.round == newest.id sort p.position: {id: p.id, round: p.round, name: p.name, price: p.price, minimum: p.minimum, ordered: sum(o in orders where o.product == p.id: o.quantity), mine: sum(o in orders where o.product == p.id and o.personId == user.id: o.quantity), confirmed: sum(o in orders where o.product == p.id: o.quantity) >= p.minimum}
+  return {round: newest as RoundView, products: views, myTotal: sum(v in views where newest.status == open or v.confirmed: v.price * v.mine)}
+
+api POST /products/{id}/order
+  allow member
+  input quantity: Number min 1 max 20 whole
+  load product: Product = id
+  load parent: Round = product.round
+  require parent.status == open and parent.closesOn >= today else "Round is closed"
+  remove o in orders where o.product == product.id and o.personId == user.id
+  add placed: ProductOrder = {product: product.id, personId: user.id, email: user.email, quantity: quantity}
+  return placed
+
+flow closeRounds every 1d
+  for r in rounds where r.status == open and r.closesOn < today
+    set r.status = closed
+    for m in people where m.role == member
+      let total = sum(p in items where p.round == r.id and sum(q in orders where q.product == p.id: q.quantity) >= p.minimum: p.price * sum(o in orders where o.product == p.id and o.personId == m.id: o.quantity))
+      send email to m.email "{r.title}: you owe {total as money}" "The round {r.title} is closed. You owe {total as money}." retry 3 when total > 0
+
+screen Order
+  title "Order"
+  data current: CurrentRound = GET /rounds/current
+  let closed = current.round.status == closed or (current.round.closesOn != none and current.round.closesOn < today)
+  text "No round yet" muted when current.round == none
+  column when current.round != none
+    text current.round.title title
+    text "Closed" bold when closed
+    text "Closes {current.round.closesOn}" muted when not closed
+    list p in current.products
+      card
+        row spread
+          text p.name bold
+          text p.price as money
+        text "{p.ordered} of {p.minimum}" muted
+        badge "Confirmed" success when closed and p.confirmed
+        badge "Not reached" muted when closed and not p.confirmed
+        form "Save" -> POST /products/{p.id}/order when not closed and user.role == member
+          field quantity: Number "Quantity" = p.mine if p.mine > 0 else 1 required min 1 max 20 whole
+    text "Your total: {current.myTotal as money}" bold
+  section "New round" when user.role == manager
+    form "Create round" -> POST /rounds {title: title, closesOn: closesOn, products: p in [{name: name1, price: price1, minimum: minimum1}, {name: name2, price: price2, minimum: minimum2}, {name: name3, price: price3, minimum: minimum3}, {name: name4, price: price4, minimum: minimum4}, {name: name5, price: price5, minimum: minimum5}, {name: name6, price: price6, minimum: minimum6}, {name: name7, price: price7, minimum: minimum7}, {name: name8, price: price8, minimum: minimum8}, {name: name9, price: price9, minimum: minimum9}, {name: name10, price: price10, minimum: minimum10}] where p.name != none: {name: p.name ?? "", price: p.price ?? 0, minimum: p.minimum ?? 0}} then toast "Round created"
+      field title: Text "Title" required max 60
+      field closesOn: Date "Closes on" required
+      field name1: Text "Product 1 name" required max 60
+      field price1: Number "Product 1 price" required min 0.10 max 100
+      field minimum1: Number "Product 1 minimum" required min 1 max 100 whole
+      field name2: Text? "Product 2 name" max 60
+      field price2: Number "Product 2 price" required min 0.10 max 100 when name2 != none
+      field minimum2: Number "Product 2 minimum" required min 1 max 100 whole when name2 != none
+      field name3: Text? "Product 3 name" max 60 when name2 != none
+      field price3: Number "Product 3 price" required min 0.10 max 100 when name3 != none
+      field minimum3: Number "Product 3 minimum" required min 1 max 100 whole when name3 != none
+      field name4: Text? "Product 4 name" max 60 when name3 != none
+      field price4: Number "Product 4 price" required min 0.10 max 100 when name4 != none
+      field minimum4: Number "Product 4 minimum" required min 1 max 100 whole when name4 != none
+      field name5: Text? "Product 5 name" max 60 when name4 != none
+      field price5: Number "Product 5 price" required min 0.10 max 100 when name5 != none
+      field minimum5: Number "Product 5 minimum" required min 1 max 100 whole when name5 != none
+      field name6: Text? "Product 6 name" max 60 when name5 != none
+      field price6: Number "Product 6 price" required min 0.10 max 100 when name6 != none
+      field minimum6: Number "Product 6 minimum" required min 1 max 100 whole when name6 != none
+      field name7: Text? "Product 7 name" max 60 when name6 != none
+      field price7: Number "Product 7 price" required min 0.10 max 100 when name7 != none
+      field minimum7: Number "Product 7 minimum" required min 1 max 100 whole when name7 != none
+      field name8: Text? "Product 8 name" max 60 when name7 != none
+      field price8: Number "Product 8 price" required min 0.10 max 100 when name8 != none
+      field minimum8: Number "Product 8 minimum" required min 1 max 100 whole when name8 != none
+      field name9: Text? "Product 9 name" max 60 when name8 != none
+      field price9: Number "Product 9 price" required min 0.10 max 100 when name9 != none
+      field minimum9: Number "Product 9 minimum" required min 1 max 100 whole when name9 != none
+      field name10: Text? "Product 10 name" max 60 when name9 != none
+      field price10: Number "Product 10 price" required min 0.10 max 100 when name10 != none
+      field minimum10: Number "Product 10 minimum" required min 1 max 100 whole when name10 != none

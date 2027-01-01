@@ -1,0 +1,13 @@
+screen Settings
+  title "Settings"
+  state compact: Bool = false
+  state theme: light | dark = light
+  state name: Text = ""
+  toggle compact "Compact mode"
+  select theme "Theme"
+  search name "Display name"
+  text "Theme is {theme}" muted
+  text "Hello {name}" when name != "" and not compact
+  row
+    button "Reset" -> set compact = false then set theme = light then set name = ""
+    button "Flip" -> set compact = not compact

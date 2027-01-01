@@ -1,0 +1,134 @@
+type Quote
+  id: Id
+  seq: Number
+  number: Text
+  customer: Text
+  email: Email?
+  status: draft | sent | accepted | declined
+  discount: Number
+
+type Line
+  id: Id
+  quote: Id
+  description: Text
+  quantity: Number
+  unitPrice: Money
+
+type QuoteView
+  id: Id
+  number: Text
+  customer: Text
+  email: Email?
+  status: draft | sent | accepted | declined
+  discount: Number
+  subtotal: Money
+  vat: Money
+  total: Money
+  lines: [Line]
+
+table quotes: Quote
+table quoteLines: Line
+
+api GET /quotes
+  allow agent, manager
+  return q in quotes sort q.seq desc: {id: q.id, number: q.number, customer: q.customer, email: q.email, status: q.status, discount: q.discount, subtotal: sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice), vat: (sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice) - sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice) * q.discount / 100) * 20 / 100, total: (sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice) - sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice) * q.discount / 100) + (sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice) - sum(x in quoteLines where x.quote == q.id: x.quantity * x.unitPrice) * q.discount / 100) * 20 / 100, lines: l in quoteLines where l.quote == q.id: l}
+
+api POST /quotes
+  allow agent
+  input customer: Text max 80
+  input email: Email?
+  let seq = (max(q in quotes: q.seq) ?? 0) + 1
+  add quote: Quote = {seq: seq, number: "Q{seq}", customer: customer, email: email, status: draft, discount: 0}
+  return quote
+
+api POST /quotes/{id}/lines
+  allow agent
+  input description: Text max 120
+  input quantity: Number whole min 1 max 999
+  input unitPrice: Money min 0.01 max 10000
+  load quote: Quote = id
+  require quote.status == draft else "Only drafts can be changed"
+  require count(l in quoteLines where l.quote == quote.id) < 10 else "A quote can have at most 10 lines"
+  add line: Line = {quote: quote.id, description: description, quantity: quantity, unitPrice: unitPrice}
+  return line
+
+flow emailQuote(q: Quote)
+  let sub = sum(l in quoteLines where l.quote == q.id: l.quantity * l.unitPrice)
+  let net = sub - sub * q.discount / 100
+  let total = net + net * 20 / 100
+  send email to q.email "Quote {q.number}: {total as money}" "Your quote {q.number} is ready. Total: {total as money}." retry 3 when q.email != none
+
+api POST /quotes/{id}/send
+  allow agent, manager
+  input discount: Number whole min 0 max 30 = 0
+  load quote: Quote = id
+  require quote.status == draft else "Only drafts can be sent"
+  require count(l in quoteLines where l.quote == quote.id) > 0 else "Add a line first"
+  require user.role == manager or discount <= 10 else "Discount over 10% needs a manager"
+  set quote.discount = discount
+  set quote.status = sent
+  run emailQuote(quote)
+  return quote
+
+api POST /quotes/{id}/answer
+  allow agent
+  input answer: accepted | declined
+  load quote: Quote = id
+  require quote.status == sent else "Not awaiting an answer"
+  set quote.status = answer
+  return quote
+
+screen Quotes
+  title "Quotes"
+  data quotes: [QuoteView] = GET /quotes
+  section "New quote" when user.role == agent
+    form "Add quote" -> POST /quotes then refresh
+      field customer: Text "Customer" required max 80
+      field email: Email "Email"
+  list q in quotes -> go Quote(q.id)
+    row spread
+      text q.number bold
+      text q.customer
+      badge q.status
+      text q.total as money bold
+    empty "No quotes yet"
+
+screen Quote(id: Id)
+  title "Quote"
+  data quotes: [QuoteView] = GET /quotes
+  let quote = first(q in quotes where q.id == id)
+  text quote.number heading
+  text quote.customer
+  badge quote.status
+  section "Lines"
+    list l in quote.lines
+      row spread
+        text l.description
+        text "{l.quantity} x {l.unitPrice as money}"
+        text l.quantity * l.unitPrice as money bold
+      empty "No lines yet"
+  section "Totals"
+    row spread
+      text "Subtotal"
+      text quote.subtotal as money
+    row spread
+      text "Discount"
+      text "{quote.discount}%"
+    row spread
+      text "VAT"
+      text quote.vat as money
+    row spread
+      text "Total" bold
+      text quote.total as money bold
+  section "Add a line" when quote.status == draft and user.role == agent
+    form "Add line" -> POST /quotes/{id}/lines then refresh
+      field description: Text "Description" required max 120
+      field quantity: Number "Quantity" = 1 required whole min 1 max 999
+      field unitPrice: Money "Unit price" required min 0.01 max 10000
+  section "Send" when quote.status == draft and (user.role == agent or user.role == manager)
+    form "Send quote" -> POST /quotes/{id}/send then refresh
+      field discount: Number "Discount (%)" = 0 required whole min 0 max 30
+  section "Answer" when quote.status == sent and user.role == agent
+    row
+      button "Accept" -> POST /quotes/{id}/answer {answer: accepted} then refresh
+      button "Decline" danger -> POST /quotes/{id}/answer {answer: declined} then refresh

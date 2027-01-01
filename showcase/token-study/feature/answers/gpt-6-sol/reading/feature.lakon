@@ -1,0 +1,21 @@
+type Book
+  id: Id
+  owner: Id
+  title: Text
+  pages: Number whole min 1
+  readPages: Number whole min 0
+
+table books: Book
+
+api GET /reading
+  allow signedIn
+  return book in books where book.owner == user.id and book.readPages < book.pages sort book.pages - book.readPages, book.title: {id: book.id, title: book.title, left: book.pages - book.readPages}
+
+screen Reading
+  title "Reading"
+  data items = GET /reading
+  list book in items
+    row
+      text book.title
+      text "Remaining: {book.left}"
+    empty "All caught up"

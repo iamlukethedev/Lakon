@@ -1,0 +1,80 @@
+type Membership
+  id: Id
+  name: Text
+  email: Email
+  plan: monthly | annual
+  ends: Date
+  remindedFor: Date?
+
+type MemberItem
+  id: Id
+  name: Text
+  email: Email
+  plan: monthly | annual
+  ends: Date
+  remindedFor: Date?
+  state: active | ending | lapsed
+
+type Counts
+  active: Number
+  ending: Number
+  lapsed: Number
+
+type MembersPage
+  counts: Counts
+  items: [MemberItem]
+
+table memberships: Membership
+
+api GET /memberships
+  allow admin, manager
+  input state: active | ending | lapsed?
+  let rows = m in memberships sort m.ends, m.name: {id: m.id, name: m.name, email: m.email, plan: m.plan, ends: m.ends, remindedFor: m.remindedFor, state: lapsed if m.ends < today else (ending if m.ends <= today + 14d else active)}
+  let items = r in rows where state == none or r.state == state
+  return {counts: {active: count(m in memberships where m.ends > today + 14d), ending: count(m in memberships where m.ends >= today and m.ends <= today + 14d), lapsed: count(m in memberships where m.ends < today)}, items: items}
+
+api POST /memberships
+  allow admin
+  input name: Text max 80
+  input email: Email
+  input plan: monthly | annual
+  require name != "" else 400 "Name is required"
+  require not any(m in memberships where m.email == email) else "Email already registered"
+  add membership: Membership = {name: name, email: email, plan: plan, ends: today + 1mo if plan == monthly else today + 1y}
+  return membership
+
+api POST /memberships/{id}/renew
+  allow admin
+  load m: Membership = id
+  let base = m.ends if m.ends >= today else today
+  set m.ends = base + 1mo if m.plan == monthly else base + 1y
+  return m
+
+flow remind every 1d
+  for m in memberships where m.ends >= today and m.ends <= today + 14d and m.remindedFor != m.ends
+    send email to m.email "Your membership ends on {m.ends}" "Your membership ends on {m.ends}. Renew to keep your place."
+    set m.remindedFor = m.ends
+
+screen Members
+  title "Members"
+  state filter: active | ending | lapsed? = none
+  data members: MembersPage = GET /memberships?state={filter}
+  select filter "State"
+  row
+    stat "Active" members.counts.active
+    stat "Ending" members.counts.ending
+    stat "Lapsed" members.counts.lapsed
+  list m in members.items
+    row spread
+      column
+        text m.name bold
+        text m.plan muted
+      text m.ends as date
+      badge m.state
+      button "Renew" -> POST /memberships/{m.id}/renew then refresh when user.role == admin
+    empty "No members"
+  section "Add member" when user.role == admin
+    form "Add" -> POST /memberships then toast "Added" then refresh
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field plan: monthly | annual "Plan" = monthly required

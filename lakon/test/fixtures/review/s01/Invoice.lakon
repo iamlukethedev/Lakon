@@ -1,0 +1,20 @@
+screen Invoice(id: Id)
+  title "Invoice for {order.customer}"
+  data order: Order = GET /orders/{id}
+  let subtotal = sum(i in order.items: i.quantity * i.price)
+  let tax = subtotal * 0.2
+  card
+    text "Invoice" title
+    row spread
+      text "Subtotal" muted
+      text subtotal as money
+    row spread
+      text "Tax" muted
+      text tax as money
+    row spread
+      text "Total" bold
+      text subtotal + tax as money bold
+    text "Discount {order.discount as percent}" success when order.discount != none
+  badge "Paid" success when order.paid
+  badge "Unpaid" danger when not order.paid
+  button "Mark paid" when not order.paid -> confirm "Mark as paid?" then PATCH /orders/{id} {paid: true} then toast "Marked paid" then refresh

@@ -1,0 +1,17 @@
+screen Tickets
+  title "Tickets"
+  data tickets: [Ticket] = GET /tickets
+  state query: Text = ""
+  state view: open | waiting | resolved | closed = open
+  state mine: Bool = false
+  search query "Search subject or person"
+  select view "Status"
+  toggle mine "Only mine" when user.role != customer
+  list t in tickets where t.status == view and (t.subject contains query or t.authorName contains query) and (not mine or t.assignee == user.id) sort t.dueAt -> go TicketDetail(t.id)
+    row spread
+      text t.subject bold
+      badge t.priority danger when t.priority == urgent
+    row spread
+      text t.authorName small muted
+      text "due {t.dueAt as ago}" small danger if t.dueAt < now else muted when t.status == open
+    empty "No tickets here"

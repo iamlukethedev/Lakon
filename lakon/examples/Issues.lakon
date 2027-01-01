@@ -1,0 +1,16 @@
+screen Issues
+  title "Issues"
+  data issues: [Issue] = GET /issues
+  state severity: all | low | medium | high = all
+  let urgent = count(i in issues where not i.resolved and i.severity == high)
+  select severity "Severity"
+  stat "Unresolved high severity" urgent danger when urgent > 0
+  list i in issues where not i.resolved and (severity == all or i.severity == severity) sort i.createdAt desc
+    card
+      row spread
+        text i.title bold
+        badge i.severity danger if i.severity == high else warning if i.severity == medium else muted
+      text i.body muted
+      text i.createdAt as ago small
+      button "Resolve" -> POST /issues/{i.id}/resolve
+    empty "All clear"

@@ -1,0 +1,11 @@
+app "Practice"
+  tabs Candidates, HiringStats
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: agent | manager
+
+table people: Person

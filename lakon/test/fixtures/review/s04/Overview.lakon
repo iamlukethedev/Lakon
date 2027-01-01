@@ -1,0 +1,18 @@
+screen Overview
+  title "Overview"
+  data orders: [Order] = GET /orders
+  data people: [Person] = GET /people
+  let openOrders = o in orders where o.status == open sort o.createdAt
+  let revenue = sum(o in orders where o.paid: o.total)
+  let paidRate = count(o in orders where o.paid) / count(orders) if count(orders) > 0 else 0
+  grid 2
+    stat "Open" count(openOrders) warning if count(openOrders) > 10 else success
+    stat "Revenue" revenue as money
+    stat "Paid" paidRate as percent
+    stat "Staff" count(people)
+  section "Biggest orders"
+    bars o in orders where o.total > 100 sort o.total desc: o.customer, o.total
+  section "Open orders"
+    list o in openOrders
+      text o.customer
+      empty "None open"

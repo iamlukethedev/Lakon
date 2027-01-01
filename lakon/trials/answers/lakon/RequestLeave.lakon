@@ -1,0 +1,10 @@
+screen RequestLeave
+  title "Request leave"
+  data balance: LeaveBalance = GET /leave/balance
+  text "{balance.daysLeft} days left"
+  form "Submit" -> POST /leave then toast "Request sent" then go LeaveHistory
+    field type: annual | sick | unpaid "Type" = annual
+    field from: Date "From" required min today
+    field to: Date "To" required min from
+    field reason: Text "Reason" required lines 4 max 200 when type == unpaid
+    field halfDay: Bool "Half day" = false

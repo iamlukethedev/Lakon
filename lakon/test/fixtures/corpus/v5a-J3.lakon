@@ -1,0 +1,173 @@
+type Report
+  id: Id
+  residentId: Id
+  email: Email
+  title: Text max 80
+  detail: Text max 500
+  area: flat | communal
+  priority: urgent | normal | low
+  status: open | assigned | done
+  contractorId: Text?
+  startOn: Date
+  dueOn: Date
+  doneOn: Date?
+  createdAt: DateTime
+
+type Note
+  id: Id
+  report: Id
+  text: Text max 300
+  createdAt: DateTime
+
+type ReportReply
+  id: Id
+  residentId: Id
+  email: Email?
+  title: Text
+  detail: Text
+  area: flat | communal
+  priority: urgent | normal | low
+  status: open | assigned | done
+  contractorId: Text?
+  startOn: Date
+  dueOn: Date
+  doneOn: Date?
+
+type ReportDetail
+  id: Id
+  residentId: Id
+  email: Email?
+  title: Text
+  detail: Text
+  area: flat | communal
+  priority: urgent | normal | low
+  status: open | assigned | done
+  contractorId: Text?
+  startOn: Date
+  dueOn: Date
+  doneOn: Date?
+  notes: [Note]
+
+table reports: Report
+table notes: Note
+
+api GET /reports
+  allow resident, contractor, manager
+  let visible = r in reports where user.role == manager or (user.role == resident and (r.residentId == user.id or r.area == communal)) or (user.role == contractor and r.contractorId == "{user.id}") sort r.priority, r.dueOn, r.createdAt
+  return r in visible: {id: r.id, residentId: r.residentId, email: r.email if user.role == manager else none, title: r.title, detail: r.detail, area: r.area, priority: r.priority, status: r.status, contractorId: r.contractorId, startOn: r.startOn, dueOn: r.dueOn, doneOn: r.doneOn} as ReportReply
+
+api GET /reports/{id}
+  allow resident, contractor, manager
+  load r: Report = id
+  require user.role == manager or (user.role == resident and (r.residentId == user.id or r.area == communal)) or (user.role == contractor and r.contractorId == "{user.id}") else 404 "Report not found"
+  let history = n in notes where n.report == r.id sort n.createdAt
+  return {id: r.id, residentId: r.residentId, email: r.email if user.role == manager else none, title: r.title, detail: r.detail, area: r.area, priority: r.priority, status: r.status, contractorId: r.contractorId, startOn: r.startOn, dueOn: r.dueOn, doneOn: r.doneOn, notes: history} as ReportDetail
+
+api POST /reports
+  allow resident
+  input title: Text max 80
+  input detail: Text max 500
+  input area: flat | communal
+  input priority: urgent | normal | low
+  input email: Email
+  require area != communal or not any(r in reports where r.area == communal and r.status in [open, assigned] and lower(r.title) == lower(title)) else "Already reported"
+  let start = today
+  let workdays = 1 if priority == urgent else 5 if priority == normal else 20
+  let dayNumber = weekday(start)
+  let offset = workdays + 2 * floor((min(dayNumber, 5) - 1 + workdays) / 5) - max(0, dayNumber - 5)
+  add r: Report = {residentId: user.id, email: email, title: title, detail: detail, area: area, priority: priority, status: open, contractorId: none, startOn: start, dueOn: start + (offset * 1d), doneOn: none, createdAt: now}
+  return {id: r.id, residentId: r.residentId, email: none, title: r.title, detail: r.detail, area: r.area, priority: r.priority, status: r.status, contractorId: r.contractorId, startOn: r.startOn, dueOn: r.dueOn, doneOn: r.doneOn} as ReportReply
+
+api POST /reports/{id}/assign
+  allow manager
+  load r: Report = id
+  input contractorId: Text
+  require r.status != done else "Already finished"
+  set r.contractorId = contractorId
+  set r.status = assigned
+  return r as ReportReply
+
+api POST /reports/{id}/done
+  allow contractor
+  load r: Report = id
+  require r.contractorId == "{user.id}" else 404 "Report not found"
+  input note: Text max 300
+  require r.status == assigned else "Not assigned"
+  set r.status = done
+  set r.doneOn = today
+  add n: Note = {report: r.id, text: note, createdAt: now}
+  run repairDone(r)
+  return {id: r.id, residentId: r.residentId, email: none, title: r.title, detail: r.detail, area: r.area, priority: r.priority, status: r.status, contractorId: r.contractorId, startOn: r.startOn, dueOn: r.dueOn, doneOn: r.doneOn} as ReportReply
+
+api POST /reports/{id}/reopen
+  allow resident
+  load r: Report = id
+  require r.residentId == user.id or r.area == communal else 404 "Report not found"
+  require r.residentId == user.id else "Not your report"
+  require r.status == done else "Not done"
+  require r.doneOn != none and r.doneOn >= today - 14d else "Too late to reopen"
+  let start = today
+  let workdays = 1 if r.priority == urgent else 5 if r.priority == normal else 20
+  let dayNumber = weekday(start)
+  let offset = workdays + 2 * floor((min(dayNumber, 5) - 1 + workdays) / 5) - max(0, dayNumber - 5)
+  set r.status = open
+  set r.contractorId = none
+  set r.doneOn = none
+  set r.startOn = start
+  set r.dueOn = start + (offset * 1d)
+  return {id: r.id, residentId: r.residentId, email: none, title: r.title, detail: r.detail, area: r.area, priority: r.priority, status: r.status, contractorId: r.contractorId, startOn: r.startOn, dueOn: r.dueOn, doneOn: r.doneOn} as ReportReply
+
+api POST /reports/{id}/notes
+  allow resident, contractor, manager
+  load r: Report = id
+  require user.role == manager or (user.role == resident and (r.residentId == user.id or r.area == communal)) or (user.role == contractor and r.contractorId == "{user.id}") else 404 "Report not found"
+  input text: Text max 300
+  add n: Note = {report: r.id, text: text, createdAt: now}
+  return n
+
+flow repairDone(report: Report)
+  send email to report.email "Repair done: {report.title}" "Your repair has been completed. Open Repairs to see the completion note." retry 3
+
+screen Repairs
+  title "Repairs"
+  data items: [ReportReply] = GET /reports
+  list r in items -> go Repair(r.id)
+    card
+      text r.title heading
+      row spread
+        badge r.priority danger if r.priority == urgent else warning if r.priority == normal else muted
+        badge r.status success if r.status == done else warning if r.status == assigned else muted
+    empty "No repairs"
+  section "Report a repair" when user.role == resident
+    form "Report" -> POST /reports then toast "Repair reported"
+      field title: Text "Title" required max 80
+      field detail: Text "Detail" required max 500 lines 5
+      field area: flat | communal "Area" = flat
+      field priority: urgent | normal | low "Priority" = normal
+      field email: Email "Email" = user.email required
+
+screen Repair(id: Id)
+  title "Repair"
+  data repair: ReportDetail = GET /reports/{id}
+  card
+    text repair.title title
+    row spread
+      badge repair.status success if repair.status == done else warning if repair.status == assigned else muted
+      badge repair.priority danger if repair.priority == urgent else warning if repair.priority == normal else muted
+    text repair.detail
+    text "Due {repair.dueOn as iso}" bold
+    text repair.email muted when user.role == manager
+  section "Notes"
+    list n in repair.notes
+      card
+        text n.text
+    empty "No notes"
+    form "Add note" -> POST /reports/{id}/notes
+      field text: Text "Note" required max 300 lines 3
+  section "Assign contractor" when user.role == manager and repair.status != done
+    form "Assign" -> POST /reports/{id}/assign
+      field contractorId: Text "Contractor ID" required
+  section "Complete repair" when user.role == contractor and repair.status == assigned
+    form "Done" -> POST /reports/{id}/done
+      field note: Text "Completion note" required max 300 lines 3
+  button "Reopen" -> POST /reports/{id}/reopen when user.role == resident and repair.residentId == user.id and repair.status == done

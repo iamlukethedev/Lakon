@@ -1,0 +1,24 @@
+api GET /customers/{id}
+  allow anyone
+  load customer: Customer = id
+  return customer
+
+api PUT /customers/{id}
+  allow anyone
+  input name: Text
+  input email: Email
+  input phone: Text?
+  input tier: basic | plus | enterprise
+  input marketing: Bool
+  load customer: Customer = id
+  set customer.name = name
+  set customer.email = email
+  set customer.phone = phone
+  set customer.tier = tier
+  set customer.marketing = marketing
+  return customer
+
+api DELETE /customers/{id}
+  allow anyone
+  load customer: Customer = id
+  remove customer

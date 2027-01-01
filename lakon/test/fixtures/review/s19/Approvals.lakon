@@ -1,0 +1,13 @@
+screen Approvals
+  title "Approvals"
+  data orders: [Order] = GET /orders?needs=approval
+  section "Waiting ({count(o in orders where o.status == open)})"
+    list o in orders where o.status == open and not (o.discount == none) sort o.createdAt
+      card
+        text "{o.customer}: {o.discount as percent} off" bold
+        text o.notes muted when o.notes != none
+        text "Big discount" danger when o.discount != none and o.discount > 0.3
+        row
+          button "Approve" success -> POST /orders/{o.id}/approve then toast "Approved" then refresh
+          button "Reject" danger -> confirm "Reject this discount?" then POST /orders/{o.id}/reject {reason: "Too big"} then refresh
+      empty "Nothing waiting"

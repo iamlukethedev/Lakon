@@ -1,0 +1,147 @@
+type Member
+  id: Id
+  personId: Text
+  name: Text max 80
+  email: Email
+  fee: Money min 1 max 500
+  startOn: Date
+  createdAt: DateTime
+
+type Charge
+  id: Id
+  member: Id
+  dueOn: Date
+  amount: Money
+
+type Payment
+  id: Id
+  member: Id
+  amount: Money min 0.01 max 10000
+  paidOn: Date
+  createdAt: DateTime
+
+type MemberRow
+  id: Id
+  personId: Text
+  name: Text
+  email: Email
+  fee: Money
+  startOn: Date
+  balance: Money
+
+type ChargeRow
+  id: Id
+  member: Id
+  dueOn: Date
+  amount: Money
+  paid: Money
+  state: paid | part | unpaid
+
+# Every field is optional: a caller with no membership gets no values.
+type AccountView
+  id: Id?
+  personId: Text?
+  name: Text?
+  email: Email?
+  fee: Money?
+  startOn: Date?
+  balance: Money?
+  charges: [ChargeRow]?
+  payments: [Payment]?
+
+table members: Member
+table charges: Charge
+table payments: Payment
+
+api GET /members
+  allow treasurer
+  return m in members sort m.name, m.createdAt: {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)}
+
+api POST /members
+  allow treasurer
+  input personId: Text
+  input name: Text max 80
+  input email: Email
+  input fee: Money min 1 max 500
+  input startOn: Date
+  require startOn >= today - 92d else "Start is too long ago"
+  require not any(x in members where x.personId == personId) else "Already a member"
+  add member: Member = {personId: personId, name: name, email: email, fee: fee, startOn: startOn, createdAt: now}
+  return member
+
+api POST /members/{id}/payments
+  allow treasurer
+  load member: Member = id
+  input amount: Money min 0.01 max 10000
+  input paidOn: Date
+  require paidOn <= today else "Date is in the future"
+  let balance = sum(c in charges where c.member == member.id: c.amount) - sum(p in payments where p.member == member.id: p.amount)
+  require amount <= balance else "More than is owed"
+  add payment: Payment = {member: member.id, amount: amount, paidOn: paidOn, createdAt: now}
+  return payment
+
+api GET /members/{id}
+  allow treasurer
+  load m: Member = id
+  let total = sum(p in payments where p.member == m.id: p.amount)
+  return {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: sum(c in charges where c.member == m.id: c.amount) - total, charges: c in charges where c.member == m.id sort c.dueOn: {id: c.id, member: c.member, dueOn: c.dueOn, amount: c.amount, paid: max(0, min(c.amount, total - sum(e in charges where e.member == m.id and e.dueOn < c.dueOn: e.amount))), state: paid if total >= sum(e in charges where e.member == m.id and e.dueOn <= c.dueOn: e.amount) else part if total > sum(e in charges where e.member == m.id and e.dueOn < c.dueOn: e.amount) else unpaid}, payments: p in payments where p.member == m.id sort p.paidOn desc, p.createdAt desc}
+
+api GET /account
+  allow member
+  let m = first(x in members where x.personId == "{user.id}")
+  return {} when m == none
+  let total = sum(p in payments where p.member == m.id: p.amount)
+  return {id: m.id, personId: m.personId, name: m.name, email: m.email, fee: m.fee, startOn: m.startOn, balance: sum(c in charges where c.member == m.id: c.amount) - total, charges: c in charges where c.member == m.id sort c.dueOn: {id: c.id, member: c.member, dueOn: c.dueOn, amount: c.amount, paid: max(0, min(c.amount, total - sum(e in charges where e.member == m.id and e.dueOn < c.dueOn: e.amount))), state: paid if total >= sum(e in charges where e.member == m.id and e.dueOn <= c.dueOn: e.amount) else part if total > sum(e in charges where e.member == m.id and e.dueOn < c.dueOn: e.amount) else unpaid}, payments: p in payments where p.member == m.id sort p.paidOn desc, p.createdAt desc}
+
+flow addCharges every 1d
+  for m in members
+    let months = (year(today) - year(m.startOn)) * 12 + month(today) - month(m.startOn)
+    let missing = n in range(0, max(0, months)) where m.startOn + (n * 1mo) <= today and not any(c in charges where c.member == m.id and c.dueOn == m.startOn + (n * 1mo)): m.startOn + (n * 1mo)
+    for day in missing
+      add charge: Charge = {member: m.id, dueOn: day, amount: m.fee}
+    let balance = sum(c in charges where c.member == m.id: c.amount) - sum(p in payments where p.member == m.id: p.amount)
+    send email to m.email "You owe {balance as money}" "You owe {balance as money}" when count(missing) > 0
+
+screen Members
+  title "Members"
+  data members: [MemberRow] = GET /members
+  list m in members -> go Account(m.id)
+    row spread
+      text m.name bold
+      text "Balance: {m.balance as money}"
+    empty "No members"
+  section "Add member"
+    form "Add" -> POST /members then toast "Added"
+      field personId: Text "Person ID" required
+      field name: Text "Name" required max 80
+      field email: Email "Email" required
+      field fee: Money "Fee" required min 1 max 500
+      field startOn: Date "Start" = today required
+
+screen Account(id: Id?)
+  title "Account"
+  data mine: AccountView = GET /account when id == none and user.role == member
+  data one: AccountView = GET /members/{id} when id != none
+  let shown = mine if id == none else one
+  let owed = shown.charges ?? []
+  let made = shown.payments ?? []
+  text "No membership" muted when mine != none and mine.id == none
+  text shown.name heading when shown.id != none
+  text "Balance: {shown.balance as money}" bold when shown.id != none
+  section "Charges" when shown.id != none
+    list c in owed
+      row spread
+        text c.dueOn as date
+        text c.amount as money
+        badge c.state success if c.state == paid else warning if c.state == part else danger
+      empty "No charges"
+  section "Payments" when shown.id != none
+    list p in made
+      row spread
+        text p.paidOn as date
+        text p.amount as money
+      empty "No payments"
+  section "New payment" when id != none and user.role == treasurer
+    form "Add payment" -> POST /members/{id}/payments then toast "Saved"
+      field amount: Money "Amount" required min 0.01 max 10000
+      field paidOn: Date "Paid on" = today required

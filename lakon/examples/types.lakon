@@ -1,0 +1,57 @@
+type Item
+  name: Text
+  quantity: Number
+  price: Money
+
+type Order
+  id: Id
+  customer: Text
+  email: Email
+  status: open | shipped | cancelled
+  total: Money
+  createdAt: DateTime
+  notes: Text?
+  items: [Item]
+
+type Delivery
+  id: Id
+  orderId: Id
+  customer: Text
+  driver: Text
+  dueAt: DateTime
+  status: pending | onRoute | delivered | failed
+
+type DayCount
+  day: Date
+  delivered: Number
+
+type Stats
+  openOrders: Number
+  deliveredToday: Number
+  revenueToday: Money
+  onTimeRate: Number
+  week: [DayCount]
+
+type Driver
+  id: Id
+  name: Text
+  phone: Text
+  available: Bool
+  vehicle: van | bike | truck
+  rating: Number?
+
+type Customer
+  id: Id
+  name: Text
+  email: Email
+  phone: Text?
+  tier: basic | plus | enterprise
+  marketing: Bool
+
+type Issue
+  id: Id
+  title: Text
+  body: Text
+  severity: low | medium | high
+  resolved: Bool
+  createdAt: DateTime

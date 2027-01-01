@@ -1,0 +1,19 @@
+screen Invoices
+  title "Invoices"
+  data invoices: [Invoice] = GET /invoices
+  state unpaidOnly: Bool = true
+  let unpaid = i in invoices where not i.paid
+  let overdue = i in unpaid where i.dueDate < today
+  grid 2
+    stat "Outstanding" sum(i in unpaid: i.amount) as money
+    stat "Overdue" count(overdue) danger if count(overdue) > 0 else muted
+  toggle unpaidOnly "Unpaid only"
+  list i in invoices where not unpaidOnly or not i.paid sort i.dueDate
+    row spread
+      column
+        text i.client bold
+        text i.dueDate as date danger if not i.paid and i.dueDate < today else muted
+      text i.amount as money
+      button "Mark paid" when not i.paid -> confirm "Mark as paid?" then POST /invoices/{i.id}/pay then refresh
+      badge "Paid" success when i.paid
+    empty "No invoices"

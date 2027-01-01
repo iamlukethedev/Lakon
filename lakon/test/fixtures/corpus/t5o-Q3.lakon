@@ -1,0 +1,93 @@
+type Visit
+  id: Id
+  hostId: Id
+  hostEmail: Email
+  visitor: Text max 80
+  company: Text? max 80
+  day: Date
+  status: expected | arrived | left | missed
+  badge: Number?
+  createdAt: DateTime
+
+type NewVisitor
+  visitor: Text min 1 max 80
+  company: Text? max 80
+
+table visits: Visit
+
+api GET /visits
+  allow staff, reception
+  input day: Date = today
+  return v in visits where v.day == day and (user.role == reception or v.hostId == user.id) sort v.visitor, v.createdAt
+
+api POST /visits
+  allow staff
+  input hostEmail: Email
+  input day: Date
+  input visitors: [NewVisitor] min 1 max 8
+  let names = n in visitors: lower(n.visitor)
+  require day >= today else "Date has passed"
+  require count(unique(names)) == count(names) else "Visitor already expected"
+  require not any(v in visits where v.day == day and v.status == expected and lower(v.visitor) in names) else "Visitor already expected"
+  for n in visitors
+    add visit: Visit = {hostId: user.id, hostEmail: hostEmail, visitor: n.visitor, company: n.company, day: day, status: expected, badge: none, createdAt: now}
+  # Expected names are unique within a day, so each entry finds its own visit
+  return n in visitors: first(v in visits where v.day == day and v.status == expected and lower(v.visitor) == lower(n.visitor))
+
+api POST /visits/{id}/arrive
+  allow reception
+  load visit: Visit = id
+  require visit.status == expected else "Not expected"
+  require visit.day == today else "Not due today"
+  let held = v in visits where v.status == arrived: v.badge
+  require count(held) < 20 else "No badge free"
+  set visit.badge = min(n in range(1, 20) where n not in held: n)
+  set visit.status = arrived
+  run tellHost(visit)
+  return visit
+
+api POST /visits/{id}/leave
+  allow reception
+  load visit: Visit = id
+  require visit.status == arrived else "Not arrived"
+  set visit.status = left
+  set visit.badge = none
+  return visit
+
+api DELETE /visits/{id}
+  allow staff
+  load visit: Visit = id
+  require visit.hostId == user.id else 404 "Not found"
+  require visit.status == expected else "Cannot remove"
+  remove visit
+
+flow tellHost(visit: Visit)
+  send email to visit.hostEmail "{visit.visitor} has arrived" "{visit.visitor} has arrived at reception." retry 3
+
+flow markMissed every 1d
+  for v in visits where v.status == expected and v.day < today
+    set v.status = missed
+
+screen Visitors
+  title "Visitors"
+  state shownDay: Date = today
+  data visits: [Visit] = GET /visits?day={shownDay}
+  date shownDay "Day"
+  list v in visits
+    card
+      row spread
+        text v.visitor bold
+        badge v.status
+      text v.company muted when v.company != none
+      text "Badge {v.badge}" when v.status == arrived
+      button "Arrived" -> POST /visits/{v.id}/arrive when user.role == reception and v.status == expected and v.day == today
+      button "Left" -> POST /visits/{v.id}/leave when user.role == reception and v.status == arrived
+      button "Remove" danger -> DELETE /visits/{v.id} when user.role == staff and v.status == expected
+    empty "No visitors"
+  section "Invite visitors" when user.role == staff
+    form "Invite" -> POST /visits
+      field hostEmail: Email "Host email" required
+      field day: Date "Day" required
+      rows visitors "Visitor" min 1 max 8
+        field visitor: Text "Visitor" required
+        field company: Text? "Company"

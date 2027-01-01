@@ -1,0 +1,91 @@
+# Parts of the spec the examples do not use. "not a string
+type Person
+  id: Id
+  email: Email
+  role: staff | admin
+  data: [Text]?
+  title: Text
+
+table people: Person
+
+app "Deliveries # one"
+  tabs Orders, Drivers, Account
+  home Orders
+  users people: Person
+
+screen Extra(id: Id?)
+  title "Say \"hi\" \{not} {user.role} # inside"
+  use Chart(points: list, label: "a {count(x in list)} b")
+  grid 2
+    text title bold
+    button "Out" danger when user.role == admin -> signOut
+  text "open {never
+  text "open
+  badge "x" muted
+
+api GET /search/{id}?day=today
+  allow staff, admin, signedIn
+  input limit: Number = 10 min 1 max 50
+  return {total: count(o in people), who: user.id}
+
+flow chase(person: Person)
+  wait 10m
+  send email to person.email "Hi {person.email}" "Body" retry 3
+  on fail -> run chase(person) when person.role == admin
+  POST "https://example.com/hook" {email: person.email} retry 2
+  ask admin "Call {person.email}?"
+  set person.called = now + 2h
+
+app "More"
+  public Welcome, SignUp
+  currency EUR
+
+type Booking
+  date: Date
+  first: Text
+  whole: Number
+  currency: Text
+  disabled: Bool?
+
+screen Book(court: Id?)
+  state day: Date = today
+  state court2: Id
+  state picked: [Id] = []
+  state sizes: [small | large] = [small]
+  date day "Day"
+  pick court2 "Court" from c in courts: c.name
+  list p in people
+    tick picked p.id "Pick {p.first ?? p.name}"
+  form "Book" -> POST /bookings {day: day} as saved then toast "Booked {saved.ref}"
+    field court: Id "Court" from c in courts: c.name required
+    field seats: Number "Seats" whole min 1 max 8
+  stat "Average" avg(b in bookings: b.price) as decimal
+  stat "Days" days(today, day + (2 * 1w) + 1mo - 1y)
+  button "Go" danger disabled if count(picked) == 0 -> go Book(court)
+
+api POST /bookings
+  allow anyone
+  input seats: Number whole
+  require seats not in [0] else 400 "Pick some seats"
+  return b in bookings where b.seats > 0 as PublicBooking
+
+flow morning every day at 08:00
+  wait 1d
+
+flow weekly every monday at 08:00
+  wait 1d
+
+flow tidy every 1d
+  for p in people where p.role == staff
+    remove p
+
+screen Seven
+  date day "Day" typed "DD/MM/YYYY" min today max today + 14d
+  progress 3, 10 danger
+  text 40 as money whole
+  text 225 as "m:ss"
+  button "Drop" -> confirm "Sure?" "Yes, drop" "Keep it" then refresh
+  form "Save" -> POST /x
+    field length: Number "Length" else "Like 3:45." typed "m:ss" min 1 else "Longer."
+    rows parts "Part" add "Another part" remove "x"
+      field name: Text "Name"

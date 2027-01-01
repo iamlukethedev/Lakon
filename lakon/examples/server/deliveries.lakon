@@ -1,0 +1,32 @@
+api GET /deliveries
+  allow anyone
+  input day: Text?
+  return d in deliveries where day != "today" or d.dueAt == today
+
+api GET /deliveries/{id}
+  allow anyone
+  load delivery: Delivery = id
+  return delivery
+
+api POST /deliveries/{id}/complete
+  allow anyone
+  input outcome: delivered | failed
+  input recipient: Text?
+  input reason: Text?
+  load delivery: Delivery = id
+  require outcome != delivered or recipient != none else "Say who received it"
+  require outcome != failed or reason != none else "Give a reason"
+  run countDelivery when outcome == delivered and delivery.status != delivered
+  set delivery.status = outcome
+  return delivery
+
+api GET /stats
+  allow anyone
+  let done = d in deliveries where d.status == delivered
+  let finished = count(d in deliveries where d.status in [delivered, failed])
+  return {openOrders: count(o in orders where o.status == open), deliveredToday: count(d in done where d.dueAt == today), revenueToday: sum(o in orders where o.status != cancelled and o.createdAt == today: o.total), onTimeRate: 1 if finished == 0 else count(done) / finished, week: d in dayRecords sort d.day as DayCount}
+
+flow countDelivery
+  for record in dayRecords where record.day == today
+    set record.delivered = record.delivered + 1
+  add first: DayRecord = {day: today, delivered: 1} when count(r in dayRecords where r.day == today) == 0

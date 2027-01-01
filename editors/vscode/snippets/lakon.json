@@ -1,0 +1,84 @@
+{
+  "Screen": {
+    "prefix": "screen",
+    "description": "A screen that loads and lists data",
+    "body": [
+      "screen ${1:Items}",
+      "  title \"${2:Items}\"",
+      "  data ${3:items}: [${4:Item}] = GET /${5:items}",
+      "  list ${6:i} in ${3:items}",
+      "    text ${6:i}.${7:name}",
+      "    empty \"${8:Nothing here}\"",
+      "$0"
+    ]
+  },
+  "Form": {
+    "prefix": "form",
+    "description": "A form inside a screen",
+    "body": [
+      "form \"${1:Save}\" -> POST /${2:items} then toast \"${3:Saved}\" then back",
+      "  field ${4:name}: ${5:Text} \"${6:Name}\"",
+      "$0"
+    ]
+  },
+  "Rows": {
+    "prefix": "rows",
+    "description": "A list of objects collected by a form",
+    "body": [
+      "rows ${1:products} \"${2:Product}\" min 1 max ${3:10}",
+      "  field ${4:name}: ${5:Text} \"${6:Name}\"",
+      "$0"
+    ]
+  },
+  "Rows for each item": {
+    "prefix": "rowsfrom",
+    "description": "One row of fields for each item of a list",
+    "body": [
+      "rows ${1:answers} from ${2:o} in ${3:options}: \"{${2:o}.${4:name}}\"",
+      "  field ${5:optionId}: Id = ${2:o}.id",
+      "  field ${6:value}: ${7:Text} \"${8:Answer}\"",
+      "$0"
+    ]
+  },
+  "API": {
+    "prefix": "api",
+    "description": "An API endpoint",
+    "body": [
+      "api ${1|GET,POST,PUT,PATCH,DELETE|} /${2:items}",
+      "  allow ${3:signedIn}",
+      "  return ${4:items}",
+      "$0"
+    ]
+  },
+  "Flow": {
+    "prefix": "flow",
+    "description": "A flow that sends an email",
+    "body": [
+      "flow ${1:notify}(${2:item}: ${3:Item})",
+      "  send email to ${2:item}.${4:email} \"${5:Subject}\" \"${6:Body}\" retry ${7:3}",
+      "$0"
+    ]
+  },
+  "Table": {
+    "prefix": "table",
+    "description": "A type and the table that stores it",
+    "body": [
+      "type ${1:Item}",
+      "  id: Id",
+      "  ${2:name}: ${3:Text}",
+      "",
+      "table ${4:items}: ${1:Item}",
+      "$0"
+    ]
+  },
+  "App": {
+    "prefix": "app",
+    "description": "The app: its tabs and who can sign in",
+    "body": [
+      "app \"${1:Name}\"",
+      "  tabs ${2:Home}, ${3:Account}",
+      "  users ${4:people}: ${5:Person}",
+      "$0"
+    ]
+  }
+}

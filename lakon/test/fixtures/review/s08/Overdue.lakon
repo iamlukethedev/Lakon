@@ -1,0 +1,16 @@
+# Orders past their due date
+screen Overdue
+  title "Overdue"
+  data orders: [Order] = GET /orders?status=open
+  let overdue = o in orders where o.dueOn != none and o.dueOn < today and o.status in [open, shipped] sort o.dueOn
+  text "{count(overdue)} overdue, worth {sum(o in overdue: o.total) as money}" heading
+  list o in overdue
+    card
+      row spread
+        text o.customer bold
+        text o.dueOn as date danger
+      text "Placed {o.createdAt as ago}" small muted
+      row
+        button "Remind" -> POST /orders/{o.id}/remind {email: o.email, at: now} then toast "Reminder sent to {o.customer}"
+        button "Cancel" danger -> confirm "Cancel {o.customer}'s order?" then DELETE /orders/{o.id} then refresh
+    empty "Nothing overdue"

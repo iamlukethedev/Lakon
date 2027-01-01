@@ -1,0 +1,148 @@
+type Poll
+  id: Id
+  title: Text max 80
+  closesOn: Date
+  status: open | closed
+  chosenId: Id?
+  createdAt: DateTime
+
+type Option
+  id: Id
+  poll: Id
+  day: Date
+  slot: morning | afternoon | evening
+
+type Answer
+  id: Id
+  option: Id
+  personId: Id
+  email: Email
+  value: yes | maybe | no
+
+type NewOption
+  day: Date
+  slot: morning | afternoon | evening
+
+type NewAnswer
+  optionId: Id
+  value: yes | maybe | no
+
+type OptionResult
+  id: Id
+  day: Date
+  slot: morning | afternoon | evening
+  yes: Number
+  maybe: Number
+  no: Number
+  score: Number
+  mine: yes | maybe | no?
+
+type PollDetail
+  id: Id
+  title: Text
+  closesOn: Date
+  status: open | closed
+  chosenId: Id?
+  createdAt: DateTime
+  options: [OptionResult]
+
+# What a member has picked on screen, before saving
+type Pick
+  optionId: Id
+  value: yes | maybe | no?
+
+table polls: Poll
+table pollOptions: Option
+table pollAnswers: Answer
+
+api POST /polls
+  allow secretary
+  input title: Text max 80
+  input closesOn: Date
+  input options: [NewOption] min 2 max 8
+  require not any(o in options where count(p in options where p.day == o.day and p.slot == o.slot) > 1) else 400 "Options must be different"
+  require closesOn >= today else "Closing date has passed"
+  require not any(o in options where o.day <= closesOn) else "Option is too early"
+  add poll: Poll = {title: title, closesOn: closesOn, status: open, chosenId: none, createdAt: now}
+  for o in options
+    add option: Option = {poll: poll.id, day: o.day, slot: o.slot}
+  return poll
+
+api GET /polls
+  allow member, secretary
+  return p in polls sort p.status, p.closesOn, p.title, p.createdAt
+
+api GET /polls/{id}
+  allow member, secretary
+  load poll: Poll = id
+  let results = o in pollOptions where o.poll == poll.id sort o.day, o.slot: {id: o.id, day: o.day, slot: o.slot, yes: count(a in pollAnswers where a.option == o.id and a.value == yes), maybe: count(a in pollAnswers where a.option == o.id and a.value == maybe), no: count(a in pollAnswers where a.option == o.id and a.value == no), score: 2 * count(a in pollAnswers where a.option == o.id and a.value == yes) + count(a in pollAnswers where a.option == o.id and a.value == maybe), mine: first(a in pollAnswers where a.option == o.id and a.personId == user.id: a.value)}
+  return {id: poll.id, title: poll.title, closesOn: poll.closesOn, status: poll.status, chosenId: poll.chosenId, createdAt: poll.createdAt, options: results} as PollDetail
+
+api POST /polls/{id}/answers
+  allow member
+  input email: Email
+  input answers: [NewAnswer]
+  load poll: Poll = id
+  let optionIds = o in pollOptions where o.poll == poll.id: o.id
+  require count(answers) == count(optionIds) else 400 "Answer every option once"
+  require not any(o in pollOptions where o.poll == poll.id and count(a in answers where a.optionId == o.id) != 1) else 400 "Answer every option once"
+  require poll.status == open and poll.closesOn >= today else "Poll is not open"
+  remove a in pollAnswers where a.personId == user.id and a.option in optionIds
+  for a in answers
+    add answer: Answer = {option: a.optionId, personId: user.id, email: email, value: a.value}
+  return poll
+
+flow closePolls every 1d
+  for p in polls where p.status == open and p.closesOn < today
+    let scored = o in pollOptions where o.poll == p.id: {id: o.id, day: o.day, slot: o.slot, yes: count(a in pollAnswers where a.option == o.id and a.value == yes), no: count(a in pollAnswers where a.option == o.id and a.value == no), score: 2 * count(a in pollAnswers where a.option == o.id and a.value == yes) + count(a in pollAnswers where a.option == o.id and a.value == maybe)}
+    let chosen = first(s in scored where s.yes > 0 sort s.score desc, s.no, s.day, s.slot)
+    let slotName = lower("{chosen.slot}")
+    # Everyone who answered has exactly one answer for each option, so one option's answers list each member once
+    let anyOption = first(o in pollOptions where o.poll == p.id)
+    set p.chosenId = chosen.id
+    set p.status = closed
+    for a in pollAnswers where a.option == anyOption.id
+      send email to a.email "{p.title}: {chosen.day as iso} {slotName}" "The date chosen for {p.title} is {chosen.day as iso}, {slotName}." retry 3 when chosen != none
+      send email to a.email "{p.title}: no date" "No date was chosen for {p.title}." retry 3 when chosen == none
+
+screen Polls
+  title "Polls"
+  data polls: [Poll] = GET /polls
+  list p in polls -> go Poll(p.id)
+    card
+      text p.title bold
+      text "Closes {p.closesOn as iso}" muted when p.status == open
+      text "Closed" muted when p.status == closed
+    empty "No polls"
+  section "New poll" when user.role == secretary
+    form "Create poll" -> POST /polls then toast "Poll created"
+      field title: Text "Title" required max 80
+      field closesOn: Date "Closes on" required
+      rows options "Option" min 2 max 8
+        field day: Date "Day" required
+        field slot: morning | afternoon | evening "Slot" required
+
+screen Poll(id: Id)
+  title poll.title
+  data poll: PollDetail = GET /polls/{id}
+  state picks: [Pick] = []
+  let choices = o in poll.options: {id: o.id, day: o.day, slot: o.slot, yes: o.yes, maybe: o.maybe, no: o.no, value: first(p in picks where p.optionId == o.id: p.value) ?? o.mine}
+  let picked = c in choices where c.value != none: {optionId: c.id, value: c.value}
+  text "Closes {poll.closesOn as iso}" muted when poll.status == open
+  text "Closed" muted when poll.status == closed
+  list o in choices
+    card
+      row spread
+        text o.day as iso bold
+        text o.slot
+        badge "Chosen" success when o.id == poll.chosenId
+      text "Yes {o.yes}, maybe {o.maybe}, no {o.no}"
+      column when poll.status == open and user.role == member
+        text "Your answer: {o.value}" bold when o.value != none
+        row
+          button "Yes" -> set picks = x in choices: {optionId: x.id, value: yes if x.id == o.id else x.value}
+          button "Maybe" -> set picks = x in choices: {optionId: x.id, value: maybe if x.id == o.id else x.value}
+          button "No" -> set picks = x in choices: {optionId: x.id, value: no if x.id == o.id else x.value}
+  section "Your details" when poll.status == open and user.role == member
+    form "Save" -> POST /polls/{id}/answers {email: email, answers: picked} then toast "Saved"
+      field email: Email "Email" required

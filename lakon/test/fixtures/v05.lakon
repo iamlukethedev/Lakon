@@ -1,0 +1,100 @@
+# Lists built from lists, the functions and lengths of time of v0.3, and the caller's row.
+app "Shelves"
+  home Board
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+  name: Text?
+
+type Book
+  id: Id
+  title: Text
+  genre: Text
+  price: Money
+  state: in | out
+  bought: Date
+
+type Note
+  id: Id
+  text: Text
+
+table people: Person
+table books: Book
+table notes: Note
+
+type Line
+  title: Text
+  age: Number
+  state: in | out
+
+type Counts
+  cheap: Number
+  dear: Number
+
+type Shelf
+  genre: Text?
+  total: Money
+  average: Number?
+  lines: [Line]
+
+type Page
+  who: Text?
+  email: Email?
+  counts: Counts
+  shelves: [Shelf]
+  years: [Number]
+
+api GET /page
+  allow anyone
+  input back: Number = 1
+  input from: Date = today
+  let since = from - (back * 1w)
+  let genres = unique(b in books sort b.genre: b.genre)
+  let shelves = g in genres: {genre: g, total: sum(b in books where b.genre == g: b.price), average: round(avg(b in books where b.genre == g: b.price), 1), lines: b in books where b.genre == g and b.bought >= since sort b.title: {title: lower(b.title), age: days(b.bought, today), state: b.state}}
+  return {who: user.name, email: user.email, counts: {cheap: count(b in books where b.price < 5), dear: count(b in books where b.price >= 5)}, shelves: shelves, years: unique(b in books: year(b.bought + 1mo))}
+
+type Mine
+  name: Text?
+  email: Email
+  hours: [Number]
+  due: DateTime
+  role: Text
+
+api GET /mine
+  allow signedIn
+  input n: Number = 3
+  let me = user.id
+  return {name: user.name, email: user.email, hours: range(1, n), due: today + 9h, role: "{user.role}"}
+
+api POST /books
+  allow admin
+  input title: Text max 80
+  input genre: Text
+  input price: Money min 0
+  add book: Book = {title: title, genre: genre, price: price, state: in, bought: today}
+  run report()
+
+flow report()
+  let rows = b in books sort b.title: {label: "{b.title} ({b.genre})", price: b.price, day: weekday(b.bought), state: b.state}
+  let all = unique(b in books: b.genre)
+  wait 1h
+  for r in rows where r.price > 0
+    add note: Note = {text: "{r.label} {r.day > 0} {r.state}"}
+  add note: Note = {text: "genres {count(all)} {round(sum(r in rows: r.price), 1)}"}
+
+api GET /notes
+  allow signedIn
+  return n in notes
+
+screen Board
+  title "Board"
+  data page: Page = GET /page
+  text page.who ?? "nobody"
+  text "{page.counts.cheap} cheap" when page.counts.cheap > 0
+  list s in page.shelves
+    text "{s.genre} {s.average}"
+    text "{count(s.lines)}"
+  bars y in page.years: "{y}", y

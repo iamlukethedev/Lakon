@@ -1,0 +1,11 @@
+app "Practice"
+  tabs FrontDesk, VisitHistory
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  name: Text
+  role: staff | admin
+
+table people: Person
