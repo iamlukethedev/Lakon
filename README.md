@@ -82,9 +82,11 @@ In [Tally](showcase/tally/README.md), you can set a monthly budget, log expenses
 
 ## Try it
 
-Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/@iamlukethedev/lakon/v/0.8.0-preview.2) uses the `next` tag.
+Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/@iamlukethedev/lakon) uses the `next` tag.
 
 ### Start a new app without signing in
+
+This starter requires `0.8.0-preview.2` or newer. If npm still serves the earlier preview, [build from source](#build-from-source) to try it now.
 
 ```bash
 npx @iamlukethedev/lakon@next new my-app
