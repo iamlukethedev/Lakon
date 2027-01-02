@@ -123,7 +123,7 @@ interface Options {
 }
 
 /** Checks, and with `out` also writes. The server is returned so that `dev` knows when to restart. */
-function run(args: string[], { json, out, serverOut, quiet }: Options): { ok: boolean; server: Map<string, string>; site: boolean; app: boolean; users: boolean } {
+function run(args: string[], { json, out, serverOut, quiet }: Options): { ok: boolean; server: Map<string, string>; site: boolean; app: boolean; users: boolean; emailSignIn: boolean } {
   const found = args.flatMap(collect);
   if (!found.length) throw new UsageError(`No .lakon files in ${args.join(', ')}`);
   const sources: Source[] = found.map((path) => ({ file: relative(process.cwd(), path) || path, text: readFileSync(path, 'utf8') }));
@@ -142,18 +142,18 @@ function run(args: string[], { json, out, serverOut, quiet }: Options): { ok: bo
   }
   if (diagnostics.length) {
     if (!json) console.log(`${diagnostics.length} error${diagnostics.length === 1 ? '' : 's'}.`);
-    return { ok: false, server, site, app, users };
+    return { ok: false, server, site, app, users, emailSignIn };
   }
   if (problem) {
     if (!json) console.log(`${problem.file}:${problem.line} error[${problem.code}]: ${problem.message}\n\n1 error.`);
-    return { ok: false, server, site, app, users };
+    return { ok: false, server, site, app, users, emailSignIn };
   }
   const folder = serverOut ?? join(out ?? '', 'server');
   const needs = out && files.has('_photo.tsx') ? photoNeeds(out) : undefined;
   if (needs) {
     if (json) console.log(JSON.stringify([{ code: 'photo-packages', message: needs }], null, 2));
     else console.log(`error[photo-packages]: ${needs}\n\n1 error. Nothing was written.`);
-    return { ok: false, server, site, app, users };
+    return { ok: false, server, site, app, users, emailSignIn };
   }
   if (out) {
     free(out, files);
@@ -182,7 +182,7 @@ function run(args: string[], { json, out, serverOut, quiet }: Options): { ok: bo
     }
     if (out && emailSignIn) console.log('People sign in, so the server also needs LAKON_EMAIL_WEBHOOK_URL and LAKON_EMAIL_WEBHOOK_KEY to send codes. To try it on this computer only, add --dev to the command: codes then print there.');
   }
-  return { ok: true, server, site, app, users };
+  return { ok: true, server, site, app, users, emailSignIn };
 }
 
 /** Writes the certain fixes into the files given, each whole or not at all, and says what is left. */

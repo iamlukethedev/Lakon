@@ -12,11 +12,12 @@ Use Node.js 22.18 or newer with npm. Start in a folder where you can create a ne
 npx @iamlukethedev/lakon@next new my-app
 cd my-app
 npm install
-npm run add-user -- demo@example.com admin
 npm run web
 ```
 
-Open the address Lakon prints. Enter `demo@example.com` and use the sign-in code printed in the terminal. Edit `lakon/tasks.lakon` to change the app. Use sample data and review generated code before relying on it.
+Open the address Lakon prints. You can add and finish tasks immediately. Edit `lakon/tasks.lakon` to change the screen.
+
+**This is a shared demo.** Anyone who can reach the server can read, add and finish tasks, even after deployment. Use sample data. For private tasks, [enable sign-in](#choosing-sign-in) before sharing the server.
 
 For a standalone website, run `npx @iamlukethedev/lakon@next new my-site --site`, then `cd my-site` and `npx @iamlukethedev/lakon@next dev`.
 
@@ -66,6 +67,8 @@ What works: pages with a menu and footer, Markdown folders as articles and docs,
 What it can't do: pages that need a sign-in, components or scripts of your own on a page, uploads, payments, live updates, maps, 3D or several languages. One server with SQLite. Sites have been tried in Chrome only.
 
 ## Choosing sign-in
+
+The starter omits `users` and uses `allow anyone`. To require an account, follow the [private Tasks example](https://github.com/iamlukethedev/Lakon/tree/main/showcase/tasks). Add its user configuration and change every protected API to `allow signedIn`. Signed-in users still share the list. For personal lists, also check ownership on every read and change.
 
 Email codes remain the default with `users`. Keep `email: Email` for recovery by email. Adding `password: Password` keeps first-time verification. You can put a message on the users line, for example `users people: Person else "Wrong details."`. Email users still see first-time code instructions because the server gives the same response for an unverified account and a failed password.
 

@@ -1,11 +1,2 @@
 app "{{name}}"
   tabs Tasks, NewTask
-  users people: Person
-
-# Who can sign in. Add the first one with: npm run add-user -- you@example.com admin
-type Person
-  id: Id
-  email: Email
-  role: admin | member
-
-table people: Person

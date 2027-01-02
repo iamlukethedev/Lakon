@@ -1,6 +1,6 @@
 # Lakon
 
-**Experimental developer preview · 0.8.0-preview.1**
+**Experimental developer preview · 0.8.0-preview.2**
 
 Use sample data while you explore. Expect breaking changes and review generated code before relying on it. [Known limits](#limits) · [Security](SECURITY.md)
 
@@ -60,7 +60,7 @@ screen Tasks
     field title: Text "Title"
 ```
 
-Lakon loads the list, checks the title, saves the new task and refreshes the screen. The [app file](showcase/tasks/app.lakon) supplies sign-in and makes Tasks the home screen. [Run this exact example](#try-it).
+Lakon loads the list, checks the title, saves the new task and refreshes the screen. This example opts into sign-in. The [app file](showcase/tasks/app.lakon) defines users and makes Tasks the home screen. [Run this exact example](#optional-sign-in).
 
 ## Meet Tally
 
@@ -82,23 +82,29 @@ In [Tally](showcase/tally/README.md), you can set a monthly budget, log expenses
 
 ## Try it
 
-Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/@iamlukethedev/lakon/v/0.8.0-preview.1) uses the `next` tag.
+Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/@iamlukethedev/lakon/v/0.8.0-preview.2) uses the `next` tag.
 
-### Start a new app
+### Start a new app without signing in
 
 ```bash
 npx @iamlukethedev/lakon@next new my-app
 cd my-app
 npm install
-npm run add-user -- demo@example.com admin
 npm run web
 ```
 
-Open the URL printed after **Open the web app at**. Enter `demo@example.com` and choose **Send code**. The eight-digit code appears in the terminal. Try creating and finishing a task.
+Open the URL printed after **Open the web app at**. Choose **New task**, add a task, then tap **Finish**. No account, email or code is needed.
+
+**Who can see the tasks?** The starter has one shared list. Its APIs use `allow anyone`, so anyone who can reach the server can read, add and finish tasks. This also applies if you deploy it. Keep it local and use sample data. Existing apps keep their current access rules.
 
 Edit `my-app/lakon/tasks.lakon` to change the screen. Press Ctrl+C to stop the server. Next time run just `npm run web` from `my-app`. Keep the project lockfile to use the same compiler version.
 
-### Run the exact example above
+### Optional sign-in
+
+To restrict the list to people with accounts, follow [the steps in the starter README](lakon/template/README.md#choosing-sign-in). Define `users` and set each protected API to `allow signedIn`. For personal lists, also check ownership on every read and change.
+
+<details>
+<summary>Run the signed-in example from the screenshot</summary>
 
 The starter includes search and a Finish button. To reproduce the simpler screenshot instead, start with a fresh folder. These commands use Git and Bash.
 
@@ -114,6 +120,10 @@ npm run add-user -- demo@example.com admin
 npm run web
 ```
 
+For this example only, enter `demo@example.com`, choose **Send code**, and use the code printed in the terminal.
+
+</details>
+
 ### Build from source
 
 From the repository root, build and install your own copy in a new sibling folder.
@@ -124,8 +134,7 @@ npm ci --prefix app
 (cd lakon && npm pack --pack-destination ..)
 node lakon/bin/lakon.js new ../local-app
 cd ../local-app
-npm install --save-dev "$repo/iamlukethedev-lakon-0.8.0-preview.1.tgz"
-npm run add-user -- demo@example.com admin
+npm install --save-dev "$repo/iamlukethedev-lakon-0.8.0-preview.2.tgz"
 npm run web
 ```
 
@@ -136,8 +145,8 @@ Copy this prompt into a coding assistant with terminal access.
 ```text
 Check that Node is at least 22.18. Run npx @iamlukethedev/lakon@next new my-app in a
 folder where my-app does not exist. From the new project, run npm install,
-npm run check, npm run add-user -- demo@example.com admin and npm run web.
-Tell me the URL, the demo email and where to find the sign-in code.
+npm run check and npm run web. Tell me the URL and how to add a task.
+Use the shared starter without sign-in. Use only sample data.
 Keep everything local and leave existing projects alone.
 
 Then show me where to edit the screen. For my next change, read the project's

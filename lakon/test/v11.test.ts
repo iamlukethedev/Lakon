@@ -428,13 +428,18 @@ screen Main
   one(at(`  return {names: ${list} if user.role == admin else i in items: i.name} #!`), 'syntax', /goes in brackets/);
 });
 
-test('the template and the help desk keep the bounds they now write on the type', async () => {
+test('the starter validates, adds, finishes and lists tasks without signing in', async () => {
   const template = ['app.lakon', 'tasks.lakon'].map((file) => readFileSync(new URL(`../template/lakon/${file}`, import.meta.url), 'utf8').replace('{{name}}', 'T')).join('\n');
   await run('v11_template', template, async (call) => {
-    const long = await call('POST', '/tasks', { title: 'x'.repeat(81) }, 'admin');
+    const long = await call('POST', '/tasks', { title: 'x'.repeat(81) });
     assert.equal(long.status, 400);
     assert.match(JSON.stringify(long.body), /title/);
-    assert.equal((await call('POST', '/tasks', { title: 'x'.repeat(80) }, 'admin')).status, 200);
+    const added = await call('POST', '/tasks', { title: 'x'.repeat(80) });
+    assert.equal(added.status, 200);
+    assert.equal((await call('POST', `/tasks/${added.body.id}/done`)).status, 200);
+    const list = await call('GET', '/tasks');
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.map((task: { done: boolean }) => task.done), [true]);
   });
 });
 

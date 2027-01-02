@@ -1,5 +1,9 @@
 # Lakon releases
 
+## 0.8.0-preview.2 · experimental
+
+New apps open directly on a shared task list. Anyone who can reach the server can read, add and finish tasks. Use sample data. [Enable sign-in](lakon/template/README.md#choosing-sign-in) to restrict access to accounts. Existing apps keep their access rules.
+
 ## 0.8.0-preview.1 · npm developer preview
 
 Run `npx @iamlukethedev/lakon@next new my-app` to create an app. The new project includes the matching CLI version in its development dependencies. Run `npm install` once in the app. See the [quick start](README.md#try-it).

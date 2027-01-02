@@ -4,15 +4,33 @@ An app written in [Lakon](SPEC.md) (see also [APP.md](APP.md)): `lakon/` holds t
 
 ```sh
 npm install
-npm run add-user -- demo@example.com admin
 npm run web
 ```
 
-Open the web address printed by Lakon. Sign in with `demo@example.com` and enter the code printed in the terminal. Use fictional data. Next time, run just `npm run web`.
+Open the address Lakon prints. You can add and finish tasks immediately. Edit `lakon/tasks.lakon` to change the screen.
+
+**This is a shared demo.** Anyone who can reach the server can read, add and finish tasks, even after deployment. Use sample data. For private tasks, [enable sign-in](#choosing-sign-in) before sharing the server.
 
 For a phone or simulator, stop the web server, run `npm run dev` and run `npm start` in a second terminal.
 
 After installing a newer Lakon, run `npx lakon upgrade` to refresh files you have not edited.
+
+## Choosing sign-in
+
+For a list shared only by signed-in users, append the following to `lakon/app.lakon` immediately after the tabs line.
+
+```
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+```
+
+In `lakon/tasks.lakon`, replace all three `allow anyone` lines with `allow signedIn`. Stop the server, run `npm run check`, then `npm run add-user -- demo@example.com admin` and `npm run web`. Enter that address and use the code printed in the terminal. All accounts still share one list. For individual lists, enforce ownership on every read and change.
 
 If your users type has more required fields, give each one as `--field name=value`, such as `npm run add-user -- you@example.com admin --field name="Ann Lee"`. A command with a field missing says what to type.
 
@@ -35,12 +53,12 @@ This exports the web app to `server/web`. The production server below then gives
 Run `npm run build`, then `node --experimental-strip-types server/main.ts` with:
 
 - `LAKON_SECRET` (optional): a long random string, at least 32 characters, that signs the sign-in tokens. Without it one is made and kept beside the database, in `app.db.secret`: keep that file private and with the database.
-- `LAKON_EMAIL_WEBHOOK_URL` and `LAKON_EMAIL_WEBHOOK_KEY`: what sends the email. The URL must be `https://`.
+- For email sign-in only, `LAKON_EMAIL_WEBHOOK_URL` and `LAKON_EMAIL_WEBHOOK_KEY`: what sends the email. The URL must be `https://`.
 - `HOST`: the address to listen on, such as `0.0.0.0`. Without it only this machine can reach the server.
 - `LAKON_TRUST_PROXY=1`: behind a reverse proxy of yours, and only then.
 - `PORT` (3000 by default) and `DB` (the database file).
 
-Put it behind HTTPS. Add the first person on the server, with the same variables:
+Put it behind HTTPS. For email sign-in, add the first person on the server, with the same variables:
 
 ```sh
 node --experimental-strip-types server/main.ts --add-user you@example.com admin
@@ -61,4 +79,4 @@ open ios/*.xcworkspace                      # Xcode: pick your team under Signin
 
 To try a release build against the server on this machine, set `EXPO_PUBLIC_API_URL=http://localhost:3000`. Android may block plain `http://` in a release build.
 
-For the stores you also need: an Apple Developer account and a Google Play developer account, your own upload key for Android (the generated project signs with a debug key), icons and screenshots, a privacy policy, and a way for reviewers to sign in.
+For the stores you also need: an Apple Developer account and a Google Play developer account, your own upload key for Android (the generated project signs with a debug key), icons and screenshots, a privacy policy, and reviewer access if sign-in is enabled.

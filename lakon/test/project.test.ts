@@ -218,3 +218,14 @@ test('a new app installs the exact CLI that created it with a single npm install
   assert.doesNotMatch(result.stdout + readFileSync(join(folder, 'README.md'), 'utf8'), /<path to|\.tgz/);
   assert.match(result.stdout, /npm run web/);
 });
+
+test('a new task list opens without accounts and explains shared access', () => {
+  const folder = join(scratch, 'open-tasks');
+  const result = lakon('new', folder);
+  assert.equal(result.status, 0, result.stderr);
+  const read = (file: string) => readFileSync(join(folder, 'lakon', file), 'utf8');
+  assert.doesNotMatch(read('app.lakon'), /\busers\b/);
+  assert.doesNotMatch(read('tasks.lakon'), /signedIn|signOut/);
+  assert.doesNotMatch(result.stdout, /add-user|@example/);
+  assert.match(result.stdout, /anyone who can reach/i);
+});

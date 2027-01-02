@@ -8,18 +8,18 @@ type Task
 table tasks: Task
 
 api GET /tasks
-  allow signedIn
+  allow anyone
   return t in tasks sort t.done, t.createdAt desc
 
 api POST /tasks
-  allow signedIn
+  allow anyone
   input title: Text
   input due: Date?
   add task: Task = {title: title, due: due, done: false, createdAt: now}
   return task
 
 api POST /tasks/{id}/done
-  allow signedIn
+  allow anyone
   load task: Task = id
   require not task.done else "This task is already done"
   set task.done = true
@@ -37,7 +37,6 @@ screen Tasks
     text "Due {t.due as date}" small muted when t.due != none
     button "Finish" when not t.done -> POST /tasks/{t.id}/done
     empty "Nothing to do"
-  button "Sign out" -> signOut
 
 screen NewTask
   title "New task"

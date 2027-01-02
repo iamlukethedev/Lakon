@@ -204,7 +204,32 @@ async function main() {
   sh(join(project, 'node_modules/.bin/lakon'), ['build'], project);
   sh('npm', ['run', 'typecheck'], project);
 
-  step('add the first person, lakon dev, sign in, call the APIs');
+  step('use the starter without an account');
+  const openPort = await freePort();
+  const starter = start(lakon, ['dev', '--port', String(openPort)], project, { DB: join(scratch, 'starter.db') });
+  await until('the starter', () => starter.output.includes('Listening on'));
+  assert.doesNotMatch(starter.output, /add-user|codes print here/);
+  const base = `http://localhost:${openPort}`;
+  const first = await call(base, '/tasks', { method: 'POST', body: { title: 'Shared' } });
+  assert.equal(first.status, 200);
+  assert.equal((await call(base, `/tasks/${first.body.id}/done`, { method: 'POST' })).body.done, true);
+  assert.equal((await call(base, '/tasks')).body[0].title, 'Shared');
+  await kill(starter);
+
+  step('opt into private tasks, add the first person and sign in');
+  const appFile = join(project, 'lakon/app.lakon');
+  writeFileSync(appFile, readFileSync(appFile, 'utf8').trimEnd() + `
+  users people: Person
+
+type Person
+  id: Id
+  email: Email
+  role: admin | member
+
+table people: Person
+`);
+  const source = join(project, 'lakon/tasks.lakon');
+  writeFileSync(source, readFileSync(source, 'utf8').replaceAll('allow anyone', 'allow signedIn'));
   const port = await freePort();
   sh(lakon, ['add-user', 'you@example.com', 'admin'], project);
   const dev = start(lakon, ['dev', '--port', String(port)], project);
@@ -220,7 +245,6 @@ async function main() {
   console.log('Signed in with the printed code; created, finished and listed a task.');
 
   step('dev: an error keeps the server, a change restarts it and keeps the sign-in');
-  const source = join(project, 'lakon/tasks.lakon');
   const original = readFileSync(source, 'utf8');
   appendFileSync(source, '\nnonsense\n');
   await until('the error', () => dev.output.includes('keeps running the last version'));

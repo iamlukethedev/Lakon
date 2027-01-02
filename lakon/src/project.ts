@@ -13,7 +13,7 @@ import { apply, newer, plan, readRecord, record } from './upgrade.ts';
 
 export class UsageError extends Error {}
 
-type Build = (root: string, quiet?: boolean) => { ok: boolean; server: Map<string, string>; site: boolean; app: boolean; users: boolean };
+type Build = (root: string, quiet?: boolean) => { ok: boolean; server: Map<string, string>; site: boolean; app: boolean; users: boolean; emailSignIn: boolean };
 
 /** Beside a website, the web app lives under this. */
 const APP_AT = '/app';
@@ -363,10 +363,9 @@ export function newProject(root: string, build: Build, site = false): number {
 
   cd ${JSON.stringify(shown)}
   npm install
-  npm run add-user -- demo@example.com admin
   npm run web
 
-Sign in as demo@example.com with the code printed here.
+No sign-in needed. Anyone who can reach this server can read and change the shared task list.
 See README.md.`);
   return 0;
 }
@@ -660,7 +659,8 @@ export async function dev(root: string, options: { port: number; lan?: string; s
       await stop();
       if (stopping || !files.size) return;
       running = next;
-      console.log('Starting the server (dev mode, codes print here)...');
+      console.log(done.emailSignIn ? 'Starting the server (dev mode, codes print here)...' : 'Starting the server (dev mode)...');
+      if (done.emailSignIn && !start) console.log('To add an account, run lakon add-user you@example.com <role>');
       const child = spawn(process.execPath, node(root, ['--dev']), { cwd: root, env, stdio: 'inherit' });
       server = child;
       child.once('exit', (code) => {
@@ -692,7 +692,6 @@ export async function dev(root: string, options: { port: number; lan?: string; s
     if (start) console.log(`Starting Expo with EXPO_PUBLIC_API_URL=${url}`);
     // One Expo serves the phone and the browser. For the web alone, it opens nothing by itself.
     phone = spawn(expo, ['start', '--port', String(metro)], { cwd: root, stdio: 'inherit', env: { ...process.env, BROWSER: 'none', EXPO_PUBLIC_API_URL: url } });
-    if (!start) console.log('First time? Let yourself sign in: lakon add-user you@example.com <role>\n');
     // Expo prints its own address, where there is no API: say ours again once it has.
     if (web) void (async () => {
       while (!stopping && !(await answers(metro, 'localhost'))) await new Promise((done) => setTimeout(done, 500));
@@ -707,7 +706,6 @@ Watching lakon/. For the app, in another terminal:
     console.log(address
       ? `The server is also open to your network at ${url}. Use --lan only on a network you trust.`
       : `That works for the iOS simulator. For a phone on this network, restart with --lan. For an Android emulator, run: adb reverse tcp:${port} tcp:${port}`);
-    console.log('First time? Let yourself sign in: lakon add-user you@example.com <role>\n');
   }
 
   await new Promise<void>((done) => {

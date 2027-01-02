@@ -1,6 +1,6 @@
 # Tasks
 
-[Run the example](../../README.md#try-it) or compare [the Lakon feature](tasks.lakon) with [the TypeScript screen](Tasks.tsx) and [its server](server.ts).
+[Run the example](../../README.md#optional-sign-in) or compare [the Lakon feature](tasks.lakon) with [the TypeScript screen](Tasks.tsx) and [its server](server.ts).
 
 <img src="tasks.png" width="320" alt="Two open tasks above two completed tasks and an Add form">
 
