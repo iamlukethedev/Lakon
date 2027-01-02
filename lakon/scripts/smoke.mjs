@@ -189,7 +189,10 @@ async function main() {
   console.log(sh(join(tool, 'node_modules/.bin/lakon'), ['new', 'my-app'], scratch).output);
 
   step('npm install in the new project');
-  sh('npm', ['install', '--no-audit', '--no-fund'], project);
+  const generated = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
+  assert.equal(generated.devDependencies.lakon, packed.version);
+  assert.ok(packed.files.some(file => file.path === 'dist/THIRD-PARTY.md'));
+  // Test the exact archive before the version is available on npm.
   sh('npm', ['install', '--no-audit', '--no-fund', '-D', tarball], project);
   const { overrides } = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
   assert.equal(overrides['@expo/fingerprint'].minimatch, '11.0.33');

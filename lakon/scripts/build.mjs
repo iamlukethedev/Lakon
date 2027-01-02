@@ -25,6 +25,9 @@ rmSync(dist, { recursive: true, force: true });
 const built = spawnSync(process.execPath, [compiler(), '-p', join(root, 'tsconfig.build.json')], { stdio: 'inherit' });
 if (built.status !== 0) process.exit(1);
 
+// Keep the notices with the embedded icons and fonts in the distributed package.
+cpSync(join(root, '../THIRD-PARTY.md'), join(dist, 'THIRD-PARTY.md'));
+
 // Read as text by support-files, to be copied into generated servers.
 cpSync(join(root, 'src/server-format.ts'), join(dist, 'server-format.ts'));
 

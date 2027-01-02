@@ -1,9 +1,8 @@
 {
   "name": "lakon",
-  "version": "0.8.0",
-  "description": "A small language AI models write to describe apps, compiled to an Expo client and a Node server.",
+  "version": "0.8.0-preview.1",
+  "description": "Experimental language and CLI for building React Native apps, websites and Node servers from Lakon source.",
   "license": "Apache-2.0",
-  "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -28,5 +27,18 @@
     "smoke": "node scripts/smoke.mjs",
     "test": "TZ=Pacific/Auckland node --test \"test/**/*.test.ts\"",
     "typecheck": "node ../app/node_modules/typescript/bin/tsc -p ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iamlukethedev/Lakon.git",
+    "directory": "lakon"
+  },
+  "homepage": "https://github.com/iamlukethedev/Lakon#readme",
+  "bugs": {
+    "url": "https://github.com/iamlukethedev/Lakon/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
   }
 }

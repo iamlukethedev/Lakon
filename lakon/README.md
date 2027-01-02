@@ -1,6 +1,28 @@
-# lakon
+# Lakon
+
+**Experimental developer preview** · [Source and examples](https://github.com/iamlukethedev/Lakon) · [Security](https://github.com/iamlukethedev/Lakon/blob/main/SECURITY.md)
 
 A small language AI models write to describe apps and websites. It compiles to an Expo client, server-drawn web pages and a Node server, in TypeScript.
+
+## Try it
+
+Use Node.js 22.18 or newer with npm. Start in a folder where you can create a new project.
+
+```sh
+npx lakon@next new my-app
+cd my-app
+npm install
+npm run add-user -- demo@example.com admin
+npm run web
+```
+
+Open the address Lakon prints. Enter `demo@example.com` and use the sign-in code printed in the terminal. Edit `lakon/tasks.lakon` to change the app. Use sample data and review generated code before relying on it.
+
+For a standalone website, run `npx lakon@next new my-site --site`, then `cd my-site` and `npx lakon@next dev`.
+
+## Commands
+
+Inside an installed app use `npx lakon` in place of `lakon` below.
 
 ```bash
 lakon new my-app            # an app that runs

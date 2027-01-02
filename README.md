@@ -1,6 +1,6 @@
 # Lakon
 
-**Experimental developer preview · 0.8.0**
+**Experimental developer preview · 0.8.0-preview.1**
 
 Use sample data while you explore. Expect breaking changes and review generated code before relying on it. [Known limits](#limits) · [Security](SECURITY.md)
 
@@ -82,58 +82,63 @@ In [Tally](showcase/tally/README.md), you can set a monthly budget, log expenses
 
 ## Try it
 
-You'll need Git, access to this repository and [Node.js](https://nodejs.org/) 22.18 or later with npm. Run `node -v` to check your version. Lakon isn't on npm yet. These commands build it locally and install it only in your new app.
+Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/lakon/v/0.8.0-preview.1) uses the `next` tag.
 
-### 1. Build Lakon
-
-Start in a folder where you can create two new folders, `Lakon` and `my-app`. Use Terminal on macOS or Linux, or Git Bash on Windows. If you already have the repository, start in its root and skip the first two lines.
+### Start a new app
 
 ```bash
-git clone https://github.com/iamlukethedev/Lakon.git
-cd Lakon
-npm ci --prefix app
-(cd lakon && npm pack --pack-destination ..)
-```
-
-### 2. Create the example
-
-From the repository root, create a fresh project. The two copy commands replace its starter screens with the smaller example above. Run the block together so the shell remembers where the repository is. Skip both copies and the seed command if you prefer the starter with search and a Finish button.
-
-```bash
-repo="$PWD"
-node lakon/bin/lakon.js new ../my-app
-cp showcase/tasks/app.lakon ../my-app/lakon/app.lakon
-cp showcase/tasks/tasks.lakon ../my-app/lakon/tasks.lakon
-cd ../my-app
+npx lakon@next new my-app
+cd my-app
 npm install
-npm install --save-dev "$repo/lakon-0.8.0.tgz"
-npm run check
-npx lakon seed "$repo/showcase/tasks/seed.json"
 npm run add-user -- demo@example.com admin
-```
-
-### 3. Open the app
-
-```bash
 npm run web
 ```
 
-Open the URL printed after **Open the web app at**. Enter `demo@example.com` and choose **Send code**. In local development the eight-digit code appears in the terminal running the app. Enter it in the browser, type a title and press **Add**. The new task should appear in alphabetical order.
+Open the URL printed after **Open the web app at**. Enter `demo@example.com` and choose **Send code**. The eight-digit code appears in the terminal. Try creating and finishing a task.
 
-Edit `my-app/lakon/tasks.lakon` to change the screen. Press Ctrl+C to stop the server. Next time, run `npm run web` in `my-app`. You only need to seed the data and add the user once.
+Edit `my-app/lakon/tasks.lakon` to change the screen. Press Ctrl+C to stop the server. Next time run just `npm run web` from `my-app`. Keep the project lockfile to use the same compiler version.
+
+### Run the exact example above
+
+The starter includes search and a Finish button. To reproduce the simpler screenshot instead, start with a fresh folder. These commands use Git and Bash.
+
+```bash
+git clone https://github.com/iamlukethedev/Lakon.git
+npx lakon@next new tasks-demo
+cp Lakon/showcase/tasks/*.lakon tasks-demo/lakon/
+cd tasks-demo
+npm install
+npm run check
+npx lakon seed ../Lakon/showcase/tasks/seed.json
+npm run add-user -- demo@example.com admin
+npm run web
+```
+
+### Build from source
+
+From the repository root, build and install your own copy in a new sibling folder.
+
+```bash
+repo="$PWD"
+npm ci --prefix app
+(cd lakon && npm pack --pack-destination ..)
+node lakon/bin/lakon.js new ../local-app
+cd ../local-app
+npm install --save-dev "$repo/lakon-0.8.0-preview.1.tgz"
+npm run add-user -- demo@example.com admin
+npm run web
+```
 
 ### Build with a coding assistant
 
-Open this repository in a coding assistant with terminal access. Copy this prompt to have it set up the example for you.
+Copy this prompt into a coding assistant with terminal access.
 
 ```text
-Set up the Tasks example from the Try it section of README.md on this computer.
-Check that Node is at least 22.18. Build Lakon from this checkout and install
-the local package in a new sibling project. If my-app already exists, choose
-a fresh folder. Use the actual paths to the checkout and the new project.
-Copy the two Lakon files from showcase/tasks, load the sample data, create
-the demo account and run the checks. Start the web app and tell me the URL,
-the demo email and where to find the sign-in code. Keep everything local.
+Check that Node is at least 22.18. Run npx lakon@next new my-app in a
+folder where my-app does not exist. From the new project, run npm install,
+npm run check, npm run add-user -- demo@example.com admin and npm run web.
+Tell me the URL, the demo email and where to find the sign-in code.
+Keep everything local and leave existing projects alone.
 
 Then show me where to edit the screen. For my next change, read the project's
 AGENTS.md and run npx lakon spec --feature in the app folder. Edit the Lakon
@@ -147,11 +152,9 @@ For a whole app, give the assistant `npx lakon spec`. For a website, use `npx la
 A `site` is public pages that the server draws as HTML. It can stand alone or beside an app.
 
 ```bash
-# From the repository root after step 1
-repo="$PWD"
-node lakon/bin/lakon.js new ../my-site --site
-cd ../my-site
-node "$repo/lakon/bin/lakon.js" dev
+npx lakon@next new my-site --site
+cd my-site
+npx lakon@next dev
 ```
 
 **What works**

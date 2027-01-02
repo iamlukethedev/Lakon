@@ -4,22 +4,15 @@ An app written in [Lakon](SPEC.md) (see also [APP.md](APP.md)): `lakon/` holds t
 
 ```sh
 npm install
-npm install -D <path to lakon-0.8.0.tgz>
-npm run dev
+npm run add-user -- demo@example.com admin
+npm run web
 ```
 
-In a second terminal:
+Open the web address printed by Lakon. Sign in with `demo@example.com` and enter the code printed in the terminal. Use fictional data. Next time, run just `npm run web`.
 
-```sh
-npm run add-user -- you@example.com admin
-npm start
-```
+For a phone or simulator, stop the web server, run `npm run dev` and run `npm start` in a second terminal.
 
-After installing a newer lakon, run `npx lakon upgrade`: it renews what lakon copied here and you did not edit.
-
-Sign in with that email. The code appears in the `npm run dev` terminal.
-
-For the web app, run `npm run web` instead of `npm run dev`, and open the address it prints. Neither uses Expo's usual port, 8081.
+After installing a newer Lakon, run `npx lakon upgrade` to refresh files you have not edited.
 
 If your users type has more required fields, give each one as `--field name=value`, such as `npm run add-user -- you@example.com admin --field name="Ann Lee"`. A command with a field missing says what to type.
 

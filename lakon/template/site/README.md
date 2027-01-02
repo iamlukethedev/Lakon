@@ -3,15 +3,15 @@
 A website written in [Lakon](SPEC.md) (see also [SITE.md](SITE.md)). `lakon/` holds the source: the pages, the Markdown and the pictures. `server/` is built from it.
 
 ```sh
-lakon dev
+npx lakon@next dev
 ```
 
-Open <http://localhost:3000>. Save a file and the page reloads. It needs Node 22.13 or later and the `lakon` command, and nothing to install in this folder.
+Open <http://localhost:3000>. Save a file and the page reloads. It needs Node 22.13 or later and npm. The website runs without a local install.
 
 ## Production
 
 ```sh
-lakon build
+npx lakon@next build
 ```
 
 `server/` then holds everything the site needs. Copy it to any machine with Node, and there run `node main.ts` (before Node 22.18, `node --experimental-strip-types main.ts`) with:

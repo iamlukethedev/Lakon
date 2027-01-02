@@ -235,7 +235,7 @@ function newSite(root: string, build: Build): number {
   console.log(`Created ${name} in ${root}
 
   cd ${JSON.stringify(near.startsWith('..') ? root : near)}
-  lakon dev        # then open http://localhost:3000
+  npx lakon@${version()} dev        # then open http://localhost:3000
 
 See README.md.`);
   return 0;
@@ -338,7 +338,7 @@ export function newProject(root: string, build: Build, site = false): number {
       typecheck: 'tsc -p . && tsc -p tsconfig.server.json',
     },
     dependencies,
-    devDependencies,
+    devDependencies: { ...devDependencies, lakon: version() },
     overrides,
   };
   put('package.json', `${JSON.stringify(manifest, null, 2)}\n`);
@@ -362,11 +362,10 @@ export function newProject(root: string, build: Build, site = false): number {
 
   cd ${JSON.stringify(shown)}
   npm install
-  npm install -D <path to the lakon package>   # skip if lakon is installed globally
-  npm run dev                                  # then, in a second terminal:
-  npm run add-user -- you@example.com admin
-  npm start
+  npm run add-user -- demo@example.com admin
+  npm run web
 
+Sign in as demo@example.com with the code printed here.
 See README.md.`);
   return 0;
 }

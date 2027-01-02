@@ -1,8 +1,12 @@
 # Lakon releases
 
+## 0.8.0-preview.1 · npm developer preview
+
+Run `npx lakon@next new my-app` to create an app. The new project includes the matching CLI version in its development dependencies. Run `npm install` once in the app. See the [quick start](README.md#try-it).
+
 ## 0.8.0 experimental developer preview
 
-This is the first public source preview. Build the command locally using the [installation guide](README.md#try-it). There is no npm or extension marketplace release.
+This is the first public source preview. Build the command locally using the [installation guide](README.md#try-it). This earlier release was source-only.
 
 - Write an app, its server and background jobs together, or build a public website.
 - Run the Tasks example locally, explore the Tally budget tracker, or compare their source with TypeScript.

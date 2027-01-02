@@ -207,3 +207,14 @@ test('new apps carry the Expo and SVG fixes without inheriting test tooling over
   assert.match(upgrade.stdout, /minimatch.*11\.0\.33/);
   assert.equal(readFileSync(manifest, 'utf8'), edited);
 });
+
+test('a new app installs the exact CLI that created it with a single npm install', () => {
+  const folder = join(scratch, 'preview-app');
+  const result = lakon('new', folder);
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+  const release = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  assert.equal(manifest.devDependencies.lakon, release.version);
+  assert.doesNotMatch(result.stdout + readFileSync(join(folder, 'README.md'), 'utf8'), /<path to|\.tgz/);
+  assert.match(result.stdout, /npm run web/);
+});
