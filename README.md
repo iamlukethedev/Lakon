@@ -82,12 +82,12 @@ In [Tally](showcase/tally/README.md), you can set a monthly budget, log expenses
 
 ## Try it
 
-Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/lakon/v/0.8.0-preview.1) uses the `next` tag.
+Use [Node.js](https://nodejs.org/) 22.18 or later with npm. Check your version with `node -v`. The [developer preview on npm](https://www.npmjs.com/package/@iamlukethedev/lakon/v/0.8.0-preview.1) uses the `next` tag.
 
 ### Start a new app
 
 ```bash
-npx lakon@next new my-app
+npx @iamlukethedev/lakon@next new my-app
 cd my-app
 npm install
 npm run add-user -- demo@example.com admin
@@ -104,7 +104,7 @@ The starter includes search and a Finish button. To reproduce the simpler screen
 
 ```bash
 git clone https://github.com/iamlukethedev/Lakon.git
-npx lakon@next new tasks-demo
+npx @iamlukethedev/lakon@next new tasks-demo
 cp Lakon/showcase/tasks/*.lakon tasks-demo/lakon/
 cd tasks-demo
 npm install
@@ -124,7 +124,7 @@ npm ci --prefix app
 (cd lakon && npm pack --pack-destination ..)
 node lakon/bin/lakon.js new ../local-app
 cd ../local-app
-npm install --save-dev "$repo/lakon-0.8.0-preview.1.tgz"
+npm install --save-dev "$repo/iamlukethedev-lakon-0.8.0-preview.1.tgz"
 npm run add-user -- demo@example.com admin
 npm run web
 ```
@@ -134,7 +134,7 @@ npm run web
 Copy this prompt into a coding assistant with terminal access.
 
 ```text
-Check that Node is at least 22.18. Run npx lakon@next new my-app in a
+Check that Node is at least 22.18. Run npx @iamlukethedev/lakon@next new my-app in a
 folder where my-app does not exist. From the new project, run npm install,
 npm run check, npm run add-user -- demo@example.com admin and npm run web.
 Tell me the URL, the demo email and where to find the sign-in code.
@@ -152,9 +152,9 @@ For a whole app, give the assistant `npx lakon spec`. For a website, use `npx la
 A `site` is public pages that the server draws as HTML. It can stand alone or beside an app.
 
 ```bash
-npx lakon@next new my-site --site
+npx @iamlukethedev/lakon@next new my-site --site
 cd my-site
-npx lakon@next dev
+npx @iamlukethedev/lakon@next dev
 ```
 
 **What works**

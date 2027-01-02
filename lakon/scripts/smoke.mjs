@@ -190,7 +190,7 @@ async function main() {
 
   step('npm install in the new project');
   const generated = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
-  assert.equal(generated.devDependencies.lakon, packed.version);
+  assert.equal(generated.devDependencies[packed.name], packed.version);
   assert.ok(packed.files.some(file => file.path === 'dist/THIRD-PARTY.md'));
   // Test the exact archive before the version is available on npm.
   sh('npm', ['install', '--no-audit', '--no-fund', '-D', tarball], project);

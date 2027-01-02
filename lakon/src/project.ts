@@ -57,7 +57,8 @@ function clientRoot(): string {
   return existsSync(packaged) ? packaged : packageFile('../app');
 }
 
-const version = () => (JSON.parse(readFileSync(packageFile('package.json'), 'utf8')) as { version: string }).version;
+const release = () => JSON.parse(readFileSync(packageFile('package.json'), 'utf8')) as { name: string; version: string };
+const version = () => release().version;
 
 /** What a site's server is checked with: all it needs installed. */
 const SITE_TOOLS = { '@types/node': '^22.13.0', typescript: '^5.9.0' };
@@ -235,7 +236,7 @@ function newSite(root: string, build: Build): number {
   console.log(`Created ${name} in ${root}
 
   cd ${JSON.stringify(near.startsWith('..') ? root : near)}
-  npx lakon@${version()} dev        # then open http://localhost:3000
+  npx ${release().name}@${version()} dev        # then open http://localhost:3000
 
 See README.md.`);
   return 0;
@@ -338,7 +339,7 @@ export function newProject(root: string, build: Build, site = false): number {
       typecheck: 'tsc -p . && tsc -p tsconfig.server.json',
     },
     dependencies,
-    devDependencies: { ...devDependencies, lakon: version() },
+    devDependencies: { ...devDependencies, [release().name]: version() },
     overrides,
   };
   put('package.json', `${JSON.stringify(manifest, null, 2)}\n`);

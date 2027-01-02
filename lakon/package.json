@@ -1,5 +1,5 @@
 {
-  "name": "lakon",
+  "name": "@iamlukethedev/lakon",
   "version": "0.8.0-preview.1",
   "description": "Experimental language and CLI for building React Native apps, websites and Node servers from Lakon source.",
   "license": "Apache-2.0",

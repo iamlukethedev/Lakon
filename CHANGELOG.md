@@ -2,7 +2,7 @@
 
 ## 0.8.0-preview.1 · npm developer preview
 
-Run `npx lakon@next new my-app` to create an app. The new project includes the matching CLI version in its development dependencies. Run `npm install` once in the app. See the [quick start](README.md#try-it).
+Run `npx @iamlukethedev/lakon@next new my-app` to create an app. The new project includes the matching CLI version in its development dependencies. Run `npm install` once in the app. See the [quick start](README.md#try-it).
 
 ## 0.8.0 experimental developer preview
 

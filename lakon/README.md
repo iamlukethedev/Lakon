@@ -9,7 +9,7 @@ A small language AI models write to describe apps and websites. It compiles to a
 Use Node.js 22.18 or newer with npm. Start in a folder where you can create a new project.
 
 ```sh
-npx lakon@next new my-app
+npx @iamlukethedev/lakon@next new my-app
 cd my-app
 npm install
 npm run add-user -- demo@example.com admin
@@ -18,7 +18,7 @@ npm run web
 
 Open the address Lakon prints. Enter `demo@example.com` and use the sign-in code printed in the terminal. Edit `lakon/tasks.lakon` to change the app. Use sample data and review generated code before relying on it.
 
-For a standalone website, run `npx lakon@next new my-site --site`, then `cd my-site` and `npx lakon@next dev`.
+For a standalone website, run `npx @iamlukethedev/lakon@next new my-site --site`, then `cd my-site` and `npx @iamlukethedev/lakon@next dev`.
 
 ## Commands
 

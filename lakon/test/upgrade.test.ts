@@ -11,7 +11,6 @@ import { apply, plan } from '../src/upgrade.ts';
 
 const lakon = fileURLToPath(new URL('..', import.meta.url));
 const released = join(lakon, '../paused/night/package/lakon-0.6.0.tgz');
-const VERSION = (JSON.parse(readFileSync(join(lakon, 'package.json'), 'utf8')) as { version: string }).version;
 const scratch = mkdtempSync(join(tmpdir(), 'lakon-upgrade-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -45,7 +44,7 @@ describe('a project of 0.6.0 under the package packed now', { skip: !existsSync(
     const packed = run('npm', ['pack', '--pack-destination', scratch, '--silent'], lakon);
     assert.equal(packed.status, 0, packed.output);
     assert.ok(!existsSync(join(lakon, 'dist/stale.js')), '`npm pack` did not rebuild dist');
-    now = unpack(join(scratch, `lakon-${VERSION}.tgz`), 'now');
+    now = unpack(join(scratch, packed.output.trim()), 'now');
     now(['new', 'fresh'], scratch);
   });
 

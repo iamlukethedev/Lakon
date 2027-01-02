@@ -214,7 +214,7 @@ test('a new app installs the exact CLI that created it with a single npm install
   assert.equal(result.status, 0, result.stderr);
   const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
   const release = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.devDependencies.lakon, release.version);
+  assert.equal(manifest.devDependencies[release.name], release.version);
   assert.doesNotMatch(result.stdout + readFileSync(join(folder, 'README.md'), 'utf8'), /<path to|\.tgz/);
   assert.match(result.stdout, /npm run web/);
 });
