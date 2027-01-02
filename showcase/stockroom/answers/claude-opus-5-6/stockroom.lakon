@@ -1,0 +1,150 @@
+type Product
+  id: Id
+  owner: Id
+  name: Text max 60
+  category: tools | parts | supplies
+  quantity: Number whole
+  minimum: Number whole
+
+type ProductReply
+  id: Id
+  name: Text
+  category: tools | parts | supplies
+  quantity: Number
+  minimum: Number
+
+type Movement
+  id: Id
+  product: Id
+  kind: receive | issue
+  units: Number whole
+  note: Text max 100
+  at: DateTime
+
+table products: Product
+table movements: Movement
+
+api POST /products
+  allow signedIn
+  input name: Text max 60
+  input category: tools | parts | supplies
+  input quantity: Number whole min 0 max 10000
+  input minimum: Number whole min 0 max 10000
+  require not any(p in products where p.owner == user.id and lower(p.name) == lower(name)) else "Name taken"
+  add product: Product = {owner: user.id, name: name, category: category, quantity: quantity, minimum: minimum}
+  return product as ProductReply
+
+api GET /products
+  allow signedIn
+  let mine = p in products where p.owner == user.id sort p.name
+  return mine as ProductReply
+
+api GET /summary
+  allow signedIn
+  let mine = p in products where p.owner == user.id
+  return {products: count(mine), units: sum(p in mine: p.quantity), low: count(p in mine where p.quantity <= p.minimum)}
+
+api GET /restock
+  allow signedIn
+  return p in products where p.owner == user.id and p.quantity <= p.minimum sort p.name: {id: p.id, name: p.name, category: p.category, quantity: p.quantity, minimum: p.minimum, needed: p.minimum + 1 - p.quantity}
+
+api GET /products/{id}
+  allow signedIn
+  load product: Product = id
+  require product.owner == user.id else 404
+  return product as ProductReply
+
+# Requests are serial and atomic, so the stock check, update and log entry cannot interleave.
+api POST /products/{id}/move
+  allow signedIn
+  input kind: receive | issue
+  input units: Number whole min 1 max 1000
+  input note: Text max 100
+  load product: Product = id
+  require product.owner == user.id else 404
+  require kind == receive or units <= product.quantity else "Insufficient stock"
+  set product.quantity = product.quantity + units if kind == receive else product.quantity - units
+  add movement: Movement = {product: product.id, kind: kind, units: units, note: note, at: now}
+  return product as ProductReply
+
+api GET /products/{id}/history
+  allow signedIn
+  load product: Product = id
+  require product.owner == user.id else 404
+  return m in movements where m.product == product.id sort m.at desc: {id: m.id, kind: m.kind, units: m.units, note: m.note, at: m.at}
+
+screen Dashboard
+  title "Dashboard"
+  data summary = GET /summary
+  data items = GET /products
+  state query: Text = ""
+  grid 3
+    stat "Products" summary.products
+    stat "Total units" summary.units
+    stat "Low stock" summary.low
+  row
+    button "New product" icon plus -> go NewProduct
+    button "Restock" icon box -> go Restock
+  search query "Search products by name"
+  list p in items where p.name contains query -> go Detail(p.id)
+    row spread
+      column
+        text p.name bold
+        text p.category small muted
+      column
+        text "Quantity: {p.quantity}"
+        badge "Low stock" warning when p.quantity <= p.minimum
+    empty "No products"
+
+screen NewProduct
+  title "New product"
+  form "Save" -> POST /products then go Dashboard
+    field name: Text "Name" required max 60
+    field category: tools | parts | supplies "Category" required
+    field quantity: Number "Quantity" required whole min 0 max 10000
+    field minimum: Number "Minimum" required whole min 0 max 10000
+
+screen Detail(id: Id)
+  title "Product"
+  data product = GET /products/{id}
+  card
+    row spread
+      text product.name title
+      badge "Low stock" warning when product.quantity <= product.minimum
+    text "Category: {product.category}" muted
+    grid 2
+      stat "Quantity" product.quantity
+      stat "Minimum" product.minimum
+  button "History" icon clock quiet -> go History(id)
+  section "Record movement"
+    form "Record" -> POST /products/{id}/move then toast "Movement recorded"
+      field kind: receive | issue "Kind" = receive required
+      field units: Number "Units" required whole min 1 max 1000
+      field note: Text "Note" required max 100
+
+screen Restock
+  title "Restock"
+  data items = GET /restock
+  list p in items -> go Detail(p.id)
+    row spread
+      column
+        text p.name bold
+        text "Quantity: {p.quantity}" small muted
+        text "Minimum: {p.minimum}" small muted
+      badge "Needed: {p.needed}" warning
+    empty "All stocked"
+
+screen History(id: Id)
+  title "History"
+  data product = GET /products/{id}
+  data entries = GET /products/{id}/history
+  text product.name heading
+  list m in entries
+    row spread
+      column
+        text m.note bold
+        text m.at as datetime small muted
+      column
+        badge m.kind
+        text plural(m.units, "unit")
+    empty "No movements"

@@ -1,0 +1,15 @@
+model,side,client_types,server_types,api,generated_by
+claude-sonnet-5-5,lakon,pass,pass,pass,check.mjs
+claude-sonnet-5-5,ts,pass,pass,pass,check.mjs
+claude-opus-5-5,lakon,pass,pass,pass,check.mjs
+claude-opus-5-5,ts,pass,pass,pass,check.mjs
+claude-opus-5-6,lakon,pass,pass,pass,check.mjs
+claude-opus-5-6,ts,pass,pass,pass,check.mjs
+gpt-6.1-terra,lakon,pass,pass,pass,check.mjs
+gpt-6.1-terra,ts,pass,pass,pass,check.mjs
+gpt-6-sol,lakon,pass,pass,pass,check.mjs
+gpt-6-sol,ts,pass,pass,pass,check.mjs
+gpt-6.2-astra,lakon,pass,pass,pass,check.mjs
+gpt-6.2-astra,ts,pass,pass,pass,check.mjs
+gpt-6.3-astra,lakon,pass,pass,pass,check.mjs
+gpt-6.3-astra,ts,pass,pass,pass,check.mjs

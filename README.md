@@ -16,13 +16,26 @@ We built **[Tally](#meet-tally)**, a sample app for tracking expenses, budgets a
 
 The finished source used **2,362 tokens in Lakon and 4,564 in TypeScript**, a 48% saving. [See what we counted](showcase/tally/README.md#what-was-measured). Prompts and earlier attempts are excluded here.
 
-## Token savings by model
+## Seven models built the same inventory app
 
-[![Seven models built two practice features. With the short guide, Lakon used 2,282 source tokens versus 6,850 in TypeScript, saving 66.7%. Prompts plus replies used 19,376 versus 75,625 tokens, saving 74.4%.](docs/images/feature-tokens.svg)](showcase/token-study/README.md#shorter-prompts)
+We gave each model the same [Stockroom brief](showcase/stockroom/BRIEF.md) twice, once in Lakon and once in TypeScript with React Native. Each had to build **five screens and seven API routes** for a workshop. Members can search products, see what needs restocking and record stock movements. If two devices on the same account request the last item at once, only one request should succeed.
 
-All seven models built a reading list and a locker claim screen with their APIs. **14 of 14 answers in each language passed the type checks and API tests on the first try.** We did not test screen interactions.
+[![Stockroom first answers by model. Lakon used 8,785 source tokens versus 21,995 for TypeScript, saving 60.1%. Including the full prompts and replies, the saving was 10.3%.](docs/images/stockroom-tokens.svg)](showcase/stockroom/README.md)
 
-The chart compares 14 fresh answers using [`lakon spec --feature`](lakon/FEATURE.md) with the original TypeScript answers. Only Lakon got a shorter guide. With the [original full guides](showcase/token-study/README.md), Lakon used 12.9% more tokens including prompts and replies. The 74.4% saving applies to this particular setup.
+**60.1% fewer source tokens** across the seven pairs. Including the brief, full guides and replies, the saving was **10.3%**. Both versions started with sign-in, navigation and the same UI and server libraries.
+
+All 14 first answers passed the type and API checks. In Chrome we created a product, searched for it, received eight units, issued two and checked the history in every build. We found display issues, including one history screen that omitted the time. This was one practice app.
+
+<details>
+<summary>Compare Sonnet 5.5’s two dashboards with the same five products</summary>
+
+| [Lakon source](showcase/stockroom/answers/claude-sonnet-5-5/stockroom.lakon) | [React Native screens](showcase/stockroom/answers/claude-sonnet-5-5/screens.tsx) and [TypeScript server](showcase/stockroom/answers/claude-sonnet-5-5/server.ts) |
+| --- | --- |
+| <img src="showcase/stockroom/pictures/lakon-dashboard.png" width="300" alt="Lakon dashboard showing five products, 103 units and two low-stock items"> | <img src="showcase/stockroom/pictures/ts-dashboard.png" width="300" alt="React Native dashboard showing the same inventory totals"> |
+
+</details>
+
+[Compare screenshots and run the code](showcase/stockroom/README.md) · [Inspect all 14 answers](showcase/stockroom/answers) · [Earlier two-feature study](showcase/token-study/README.md)
 
 ## A small example
 
@@ -198,7 +211,7 @@ Run `npm run build -- --web` to export the web app. The server can then serve it
 
 ## Limits
 
-The [evaluation notes](docs/EVIDENCE.md) explain the token counts and why the results on two small features do not predict full app correctness.
+The [evaluation notes](docs/EVIDENCE.md) explain the token counts and which workflows we tested and where earlier apps fell short.
 
 - An update to an empty single-row table can report success without saving. Check that the row exists first.
 - Release builds of one app ran in the Android emulator and the iOS simulator. Nobody has tried a real phone or a store submission.
@@ -213,7 +226,7 @@ The [evaluation notes](docs/EVIDENCE.md) explain the token counts and why the re
 |---|---|
 | `lakon/` | language, compiler, server runtime, examples and tests |
 | `app/` | component library and its tests |
-| `showcase/` | Tasks, Tally, the seven-model comparison and a website beside its Next.js twin |
+| `showcase/` | Tasks, Tally, Stockroom and the two-feature token study |
 | `editors/vscode/` | syntax highlighting and errors |
 | `tools/` | Token counter used by the examples and comparisons |
 

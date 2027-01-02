@@ -1,0 +1,7 @@
+# Stockroom practice comparison
+
+Use the same brief, supplied sign-in, navigation frame, UI components and server runtime at ce9a6cb. Give each model the full reference for that language. Seven models, one independent high-effort request per language, no tools, retries, repairs or feedback. Stop after 14 requests. Use a 15 minute limit per answer. Claude reports model identity. GPT names denote requested selections. The brief is designed with knowledge of both languages.
+
+Count tokens in code blocks separately per file with o200k_base, including whitespace and failed solutions. Count each whole visible prompt and reply separately. Exclude client system instructions, hidden reasoning, generated code and supplied infrastructure from source totals. Omit incomplete pairs from savings. Report savings as (TypeScript minus Lakon) divided by TypeScript, pooled by summing counts first.
+
+Require compiler and strict client and server type checks. Exercise unsigned access on all seven routes, empty results, valid creates, input bounds and required fields, duplicate names, account isolation and missing IDs, exact response projections, search-independent ordering, summaries and low stock including equality, receipts and issues, insufficient and simultaneous issues, rollback and history ordering. Report these checks apart from token counts. Review screen behavior separately. Passing automated checks alone does not establish that a whole app works. This is one practice app and cannot establish a general cost saving.

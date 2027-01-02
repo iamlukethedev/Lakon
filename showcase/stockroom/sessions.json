@@ -1,0 +1,116 @@
+{ "generated": "extract.mjs",
+  "results": [
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "f5ffdd803e9553bcb138c9f4fa74806c3fbaa7b77bed635be114572960707004",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1303
+    },
+    {
+      "model": "claude-sonnet-5-5",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "a089b7a285accf5bc8e491958ccb7a91fdc1a798a22cc25332c92efb0c5f84ad",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 3217
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "1ecc9eb44422f574e2f5d450e7b64ba9fc43916c599f2e633fe6d96bd6d9d5ce",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1300
+    },
+    {
+      "model": "claude-opus-5-5",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "01cf013e5a5fa4fa654f8bc0cd77477c1d67078a54cb4af2e941243d66101d7f",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 3256
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "2d8cbc9114861a39a701ade3f2a58fa252f97b299170349aa005ee506b9b69dd",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1267
+    },
+    {
+      "model": "claude-opus-5-6",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "11b9a45c38cc803f21c72b91c5393fdb18787c009b7df19814674153fc384d35",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 3014
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "c2dc4bce3d61017d31a89227ef81903167c6c6fe626660ab124a650ace17ecda",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1182
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "d120dcb510af24ec247ce512d2fa3925211380ab9e5ce8291e62d928e749abf7",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 3129
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "85a4564e27f4c26a947a0362c42a4cfe5719d5ac10a59c31b316a341df0c048e",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1318
+    },
+    {
+      "model": "gpt-6-sol",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "9ef8d252ed5f6d12c900a3593c36a83f544cd590d53500a6c7247e10f6f8c379",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 3242
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "00139b65f03598a56f001735501f8e1f51d44824a0a897c3730e93d622555938",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1186
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "8874afd348e787c00c5d2c853c9559dac94c80c42ca2593c22ef2e79ee63e771",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 2801
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "stockroom",
+      "side": "lakon",
+      "replyHash": "a32af63ca0ceb74477895bd05296923ff4a64168488c3be6c19c05fd7d8ec250",
+      "promptHash": "a5a7462134f59253111aa0d958fa8d71eeb475dfa8eb0fb71e3bf55d94639827",
+      "entireReplyTokens": 1264
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "task": "stockroom",
+      "side": "ts",
+      "replyHash": "1a0b21a12a92ae9bbb90791248e8986272f025213aca009493f9cf7b1534b37d",
+      "promptHash": "e4408ad9c25e7dbc8a9ec794866780bcba484b582d824aff88b94be2e878287b",
+      "entireReplyTokens": 3399
+    }
+  ]
+}

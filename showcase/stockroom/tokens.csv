@@ -1,0 +1,15 @@
+model,task,side,prompt,source,whole_reply,prompt_plus_reply,generated_by
+claude-sonnet-5-5,stockroom,lakon,6401,1298,1303,7704,count.mjs
+claude-sonnet-5-5,stockroom,ts,5388,3208,3217,8605,count.mjs
+claude-opus-5-5,stockroom,lakon,6401,1295,1300,7701,count.mjs
+claude-opus-5-5,stockroom,ts,5388,3247,3256,8644,count.mjs
+claude-opus-5-6,stockroom,lakon,6401,1262,1267,7668,count.mjs
+claude-opus-5-6,stockroom,ts,5388,3005,3014,8402,count.mjs
+gpt-6.1-terra,stockroom,lakon,6401,1177,1182,7583,count.mjs
+gpt-6.1-terra,stockroom,ts,5388,3120,3129,8517,count.mjs
+gpt-6-sol,stockroom,lakon,6401,1313,1318,7719,count.mjs
+gpt-6-sol,stockroom,ts,5388,3233,3242,8630,count.mjs
+gpt-6.2-astra,stockroom,lakon,6401,1181,1186,7587,count.mjs
+gpt-6.2-astra,stockroom,ts,5388,2792,2801,8189,count.mjs
+gpt-6.3-astra,stockroom,lakon,6401,1259,1264,7665,count.mjs
+gpt-6.3-astra,stockroom,ts,5388,3390,3399,8787,count.mjs
